@@ -39,6 +39,8 @@ async function audit(url) {
     if (meta['og:image']?.length === 1) {
       try {
         const imageUrl = new URL(decode(meta['og:image'][0]), page.url).href;
+        const parsedImage = new URL(imageUrl);
+        if (parsedImage.origin === new URL(page.url).origin && parsedImage.pathname.startsWith('/api/uploads/')) report.warnings.push('Preview still uses the legacy /api/uploads/ path; the public /media/ cover URL change is not active in this response.');
         const image = await request(imageUrl);
         const magic = image.bytes.subarray(0,12).toString('hex');
         report.image = { requested: imageUrl, finalUrl: image.url, status: image.status, type: image.type, bytes: image.bytes.length, ms: image.ms, magic, headers: image.headers };

@@ -80,6 +80,8 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     assert.ok(article.indexOf('property="og:image"') < article.indexOf('<style>'));
     assert.ok(Buffer.byteLength(article.slice(0, article.indexOf('property="og:image"'))) < 4096);
     assert.equal((article.match(/charset="utf-8"/g) || []).length, 1);
+    assert.ok(article.indexOf('id="seo-boot"') < article.indexOf('id="seo-content"'));
+    assert.ok(article.includes('html[data-platforma-js] #seo-content{display:none}'));
     assert.match(article, /Полный текст статьи о городе/); assert.match(article, /"@type":"Article"/);
     assert.match(article, /<title[^>]*>Искусство — авторская статья<\/title>/);
     // Production routing must return generated metadata, without running JS.

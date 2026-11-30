@@ -63,9 +63,14 @@ function metadata(html, { title, description, canonical, image, ogTitle, ogDescr
 }
 
 function fallback(html, { heading, description, image, imageAlt, body, bodyHasDescription, route }) {
+  html = html.replace(/<style\b[^>]*id=["']seo-boot-style["'][^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script\b[^>]*id=["']seo-boot["'][^>]*>[\s\S]*?<\/script>/gi, '');
   html = html.replace(/<main id="seo-content"[^>]*>[\s\S]*?<\/main>/g, '').replace(/<script id="seo-fallback-cleanup"[^>]*>[\s\S]*?<\/script>/g, '');
   const content = `<main id="seo-content" style="position:fixed;inset:0;overflow:auto;background:white;z-index:1;padding:32px;font:18px/1.5 sans-serif"><h1>${esc(heading)}</h1>${image ? `<img src="${esc(image)}" alt="${esc(imageAlt || heading)}" style="max-width:339px;width:100%">` : ''}${bodyHasDescription ? '' : `<p>${esc(description).replace(/\n/g, '<br>')}</p>`}${body}</main>`;
   const script = `<script id="seo-fallback-cleanup">(function(){function ready(){var root=document.getElementById('root'),fallback=document.getElementById('seo-content');if(root&&fallback){var text=root.textContent.replace(/\\s+/g,' ').trim();var heading=${json(heading)}.replace(/\\s+/g,' ').trim();if(location.pathname.replace(/\\/$/,'')!==${json(route === '/' ? '' : route)}||(text.includes(heading)&&!/Failed to fetch|Не удалось|Ошибка загрузки/i.test(text)&&!root.querySelector('[role="progressbar"]'))){fallback.remove();observer.disconnect();}}}var observer=new MutationObserver(ready);observer.observe(document.documentElement,{childList:true,subtree:true});ready();})();</script>`;
+  // The interactive app waits for fonts; its SEO fallback must not bypass that gate.
+  const bootstrap = `<style id="seo-boot-style">html[data-platforma-js] #seo-content{display:none}</style><script id="seo-boot">document.documentElement.setAttribute('data-platforma-js','');window.addEventListener('error',function(e){if(e.target&&e.target.tagName==='SCRIPT')document.documentElement.removeAttribute('data-platforma-js');},true);</script>`;
+  html = html.replace(/<head\b[^>]*>/i, opening => opening + bootstrap);
   return html.replace(/(<body[^>]*>)/, '$1' + content).replace('</body>', script + '</body>');
 }
 function pageLinks(items, route, title) {
