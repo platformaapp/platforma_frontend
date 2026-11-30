@@ -1,3 +1,4 @@
+import { publicMediaUrl } from '@/lib/public-media';
 import { RECOMMENDATION_GAP } from '@/lib/recommendation-spacing';
 import { useSiteSettings } from '@/hooks/use-site-settings';
 import { eventPath, mentorPath } from '@/lib/public-paths';
@@ -281,6 +282,7 @@ export default function ArticleScreenWeb() {
   // canonical — явно заданный в админке (для дублей/пересекающихся по теме
   // статей) или собственный URL статьи по умолчанию.
   const canonicalUrl = article.canonicalUrl || pageUrl;
+  const previewImage = publicMediaUrl(article.coverUrl);
   // robots — noindex/nofollow настраиваются в админке точечно на статью
   // (черновики/слабый контент/дубли), не убирая её с самого сайта.
   const robotsParts = [article.noindex ? 'noindex' : 'index', article.nofollow ? 'nofollow' : 'follow'];
@@ -315,11 +317,11 @@ export default function ArticleScreenWeb() {
       <meta property="og:title" content={ogTitle} />
       {ogDescription ? <meta property="og:description" content={ogDescription} /> : null}
       <meta property="og:url" content={pageUrl} />
-      {article.coverUrl ? <meta property="og:image" content={article.coverUrl} /> : null}
+      {article.coverUrl ? <meta property="og:image" content={previewImage} /> : null}
       <meta name="twitter:card" content={article.coverUrl ? 'summary_large_image' : 'summary'} />
       <meta name="twitter:title" content={ogTitle} />
       {ogDescription ? <meta name="twitter:description" content={ogDescription} /> : null}
-      {article.coverUrl ? <meta name="twitter:image" content={article.coverUrl} /> : null}
+      {article.coverUrl ? <meta name="twitter:image" content={previewImage} /> : null}
       <script type="application/ld+json">{JSON.stringify(articleJsonLd)}</script>
     </Head>
   );

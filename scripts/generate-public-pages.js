@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Build crawlable HTML and a manifest for every canonical public page. */
+const { publicMediaUrl } = require('../lib/public-media');
 const fs = require('node:fs');
 const path = require('node:path');
 const { eventPath, mentorPath } = require('../lib/public-paths');
@@ -98,7 +99,7 @@ async function generatePublicPages(out = 'dist') {
   function write(route, file, options) {
     const canonical = options.canonical || site + route;
     const image = options.image ? new URL(options.image, site).href : undefined;
-    const ogImage = options.ogImage ? new URL(options.ogImage, site).href : undefined;
+    const ogImage = publicMediaUrl(options.ogImage || options.image, site);
     let html = metadata(template(file), { ...options, canonical, image, ogImage });
     if (options.body !== undefined) html = fallback(html, { ...options, image, route, body: navigation + options.body });
     const outputFile = route === '/' ? 'index.html' : route.slice(1) + '/index.html';
