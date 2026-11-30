@@ -16,11 +16,14 @@ async function request(url) {
     headers: Object.fromEntries(['x-robots-tag','content-encoding','cache-control','age','last-modified'].map(k=>[k,response.headers.get(k)]).filter(([,v])=>v!==null)) };
 }
 async function audit(url) {
-  const report = { requested: url, issues: [] };
+  const report = { requested: url, issues: [], warnings: [] };
   try {
     const page = await request(url), html = page.bytes.toString('utf8'), meta = signals(html);
     report.page = { finalUrl: page.url, status: page.status, redirected: page.redirected, type: page.type, bytes: page.bytes.length, ms: page.ms, sha256: createHash('sha256').update(page.bytes).digest('hex'), headers: page.headers };
     report.metadata = meta;
+    const directives = [...(meta.robots || []), page.headers['x-robots-tag'] || ''].join(',');
+    if (/\b(noindex|none)\b/i.test(directives)) report.warnings.push('Search indexing is restricted by robots noindex/none. This alone does not prove a Telegram preview failure.');
+    if (/\bnosnippet\b|max-image-preview\s*:\s*none/i.test(directives)) report.warnings.push('Snippet/image preview restrictions are present; inspect the robots directives.');
     const positions = {};
     for (const key of ['og:title','og:description','og:image']) {
       const match = new RegExp(`<meta\\b[^>]*property=["']${key}["'][^>]*>`, 'i').exec(html);
