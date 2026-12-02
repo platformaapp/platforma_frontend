@@ -75,7 +75,7 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     const article = fs.readFileSync(path.join(tmp, 'journal/iskusstvo/index.html'), 'utf8');
     assert.match(article, /property="og:title" content="Превью конкретной статьи"/);
     assert.match(article, /property="og:description" content="Описание для мессенджера"/);
-    assert.match(article, /property="og:image" content="https:\/\/example.test\/media\/article-cover.jpg"/);
+    assert.match(article, /property="og:image" content="https:\/\/example.test\/media\/v2\/article-cover.jpg"/);
     assert.equal((article.match(/property="og:title"/g) || []).length, 1);
     assert.ok(article.indexOf('property="og:image"') < article.indexOf('<style>'));
     assert.ok(Buffer.byteLength(article.slice(0, article.indexOf('property="og:image"'))) < 4096);
