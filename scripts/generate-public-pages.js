@@ -104,7 +104,7 @@ async function generatePublicPages(out = 'dist') {
   function write(route, file, options) {
     const canonical = options.canonical || site + route;
     const image = options.image ? new URL(options.image, site).href : undefined;
-    const ogImage = publicMediaUrl(options.ogImage || options.image, site);
+    const ogImage = publicMediaUrl(options.ogImage || options.image, site, { articlePreview: file === 'journal/[slug].html' });
     let html = metadata(template(file), { ...options, canonical, image, ogImage });
     if (options.body !== undefined) html = fallback(html, { ...options, image, route, body: navigation + options.body });
     const outputFile = route === '/' ? 'index.html' : route.slice(1) + '/index.html';

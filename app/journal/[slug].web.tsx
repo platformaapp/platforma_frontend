@@ -282,7 +282,7 @@ export default function ArticleScreenWeb() {
   // canonical — явно заданный в админке (для дублей/пересекающихся по теме
   // статей) или собственный URL статьи по умолчанию.
   const canonicalUrl = article.canonicalUrl || pageUrl;
-  const previewImage = publicMediaUrl(article.coverUrl);
+  const previewImage = publicMediaUrl(article.coverUrl, undefined, { articlePreview: true });
   // robots — noindex/nofollow настраиваются в админке точечно на статью
   // (черновики/слабый контент/дубли), не убирая её с самого сайта.
   const robotsParts = [article.noindex ? 'noindex' : 'index', article.nofollow ? 'nofollow' : 'follow'];
