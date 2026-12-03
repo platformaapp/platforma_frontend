@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Inspect actual HTTP responses used for previews; Google indexing is unrelated. */
 const { createHash } = require('node:crypto');
-const { signals } = require('./verify-public-pages');
+const { signals, coverIssue } = require('./verify-public-pages');
 const UA = 'TelegramBot (like TwitterBot)';
 const defaults = [
   'https://platformaapp.ru/journal/kak-fasad-bolshogo-teatra-diktuet-neglasnyy-dress-kod-vsey-strane',
@@ -44,8 +44,8 @@ async function audit(url) {
         const image = await request(imageUrl);
         const magic = image.bytes.subarray(0,12).toString('hex');
         report.image = { requested: imageUrl, finalUrl: image.url, status: image.status, type: image.type, bytes: image.bytes.length, ms: image.ms, magic, headers: image.headers };
-        if (image.status !== 200 || !/^image\//i.test(image.type || '')) report.issues.push('Cover is not an HTTP 200 image');
-        if (/jpeg/i.test(image.type || '') && !magic.startsWith('ffd8ff')) report.issues.push('JPEG content type does not match file signature');
+        const issue = coverIssue(image.status, image.type, image.bytes);
+        if (issue) report.issues.push(issue);
       } catch (error) { report.issues.push(`Cover fetch failed: ${error.message} ${error.cause?.code || ''}`); }
     }
     try {

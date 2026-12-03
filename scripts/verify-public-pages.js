@@ -14,6 +14,21 @@ function signals(html) {
   }
   return result;
 }
+
+function coverIssue(status, contentType, bytes) {
+  const mime = (contentType || '').split(';', 1)[0].trim().toLowerCase();
+  if (status !== 200 || !mime.startsWith('image/') || !bytes.length) return 'Cover is not an HTTP 200 image';
+
+  const magic = bytes.subarray(0, 12).toString('hex');
+  const signatures = {
+    'image/jpeg': /^ffd8ff/,
+    'image/png': /^89504e470d0a1a0a/,
+    'image/gif': /^474946383[79]61/,
+    'image/webp': /^52494646.{8}57454250/,
+  };
+  if (signatures[mime] && !signatures[mime].test(magic)) return `${mime} content type does not match file signature`;
+}
+
 async function verifyPage(base, route, expected) {
   const url = new URL(route, base).href;
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
@@ -24,6 +39,17 @@ async function verifyPage(base, route, expected) {
     assert.equal(wanted[key]?.length, 1, `${route}: generated HTML must have one ${key}`);
   }
   for (const [key, values] of Object.entries(wanted)) assert.deepEqual(actual[key], values, `${url}: wrong ${key}; check nginx routes and deployed directory`);
+  const cover = actual['og:image']?.[0];
+  if (cover) {
+    const imageUrl = new URL(cover.replace(/&amp;/g, '&'), url);
+    // The deployment owns this media route. External cover providers are checked by the audit.
+    if (imageUrl.origin === new URL(url).origin && imageUrl.pathname.startsWith('/media/')) {
+      const image = await fetch(imageUrl, { signal: AbortSignal.timeout(20000) });
+      const mime = image.headers.get('content-type');
+      const issue = coverIssue(image.status, mime, Buffer.from(await image.arrayBuffer()));
+      assert.ok(!issue, `${imageUrl}: ${issue} (${image.status}, ${mime})`);
+    }
+  }
   return url;
 }
 async function main(out = 'dist', base = 'https://platformaapp.ru') {
@@ -37,4 +63,4 @@ async function main(out = 'dist', base = 'https://platformaapp.ru') {
   }
 }
 if (require.main === module) main(process.argv[2], process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { signals, verifyPage };
+module.exports = { signals, coverIssue, verifyPage };
