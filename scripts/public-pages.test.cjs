@@ -87,6 +87,11 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     // Production routing must return generated metadata, without running JS.
     const { server: published, url: publishedUrl } = await serve((req, res) => {
       const file = path.join(tmp, req.url.replace(/^\//, '') + '.html');
+      if (!fs.existsSync(file)) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
       res.setHeader('Content-Type', 'text/html');
       res.end(fs.readFileSync(file, 'utf8'));
     });
@@ -143,6 +148,9 @@ test('event SEO overrides survive static export, old URLs redirect and index fla
     let result = await run('scripts/generate-public-pages.js', tmp, url); assert.equal(result.code, 0, result.output);
     result = await run('scripts/generate-sitemap.js', tmp, url); assert.equal(result.code, 0, result.output);
     const html = fs.readFileSync(path.join(tmp, 'events/kino-i-gorod/index.html'), 'utf8');
+    const nginx = fs.readFileSync(path.join(tmp, '_seo-events.conf'), 'utf8');
+    assert.ok(nginx.includes('location = /events/kino-i-gorod { try_files $uri.html =404; }'));
+    assert.ok(nginx.includes('location = /events/old-kino { return 301 /events/kino-i-gorod$is_args$args; }'));
     for (const part of ['Название для поиска', '<h1>Разговор об искусстве</h1>', 'name="description" content="Описание для поиска"', 'property="og:title" content="Для Telegram"', 'property="og:description" content="Описание для Telegram"', 'property="og:image" content="https://example.test/og.png"', 'alt="Наставник у окна"', 'Мини-био наставника', 'content="index,nofollow"', '"datePublished":"2026-11-21T10:00:00Z"', '"dateModified":"2026-11-21T11:00:00Z"', '/events?tag=', '#кино']) assert.ok(html.includes(part), part);
     const redirects = fs.readFileSync(path.join(tmp, '_redirects'), 'utf8');
     for (const old of [`/events/${event.id}`, eventPath(event), '/events/old-kino']) assert.ok(redirects.includes(`${old} /events/kino-i-gorod 301`));

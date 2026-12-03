@@ -29,16 +29,35 @@ function coverIssue(status, contentType, bytes) {
   if (signatures[mime] && !signatures[mime].test(magic)) return `${mime} content type does not match file signature`;
 }
 
+function catalogLinks(html, prefix) {
+  return new Set([...html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)]
+    .map(match => match[1])
+    .filter(href => href.startsWith(prefix) && href.length > prefix.length));
+}
+
 async function verifyPage(base, route, expected) {
   const url = new URL(route, base).href;
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
   assert.equal(response.status, 200, `${url}: expected HTTP 200 without redirects, got ${response.status}`);
   assert.match(response.headers.get('content-type') || '', /text\/html/i, `${url}: expected HTML`);
-  const actual = signals(await response.text()), wanted = signals(expected);
+  const html = await response.text();
+  const actual = signals(html), wanted = signals(expected);
   for (const key of ['title', 'canonical', 'og:title', 'og:description', 'og:url']) {
     assert.equal(wanted[key]?.length, 1, `${route}: generated HTML must have one ${key}`);
   }
   for (const [key, values] of Object.entries(wanted)) assert.deepEqual(actual[key], values, `${url}: wrong ${key}; check nginx routes and deployed directory`);
+  if (route === '/events' || route === '/journal') {
+    const prefix = route + '/';
+    const links = catalogLinks(html, prefix);
+    for (const href of catalogLinks(expected, prefix)) {
+      assert.ok(links.has(href), `${url}: missing HTML link to ${href}`);
+    }
+  }
+  if (route.startsWith('/events/')) {
+    const heading = /<main id="seo-content"[^>]*>\s*<h1>[\s\S]*?<\/h1>/;
+    const expectedHeading = expected.match(heading)?.[0];
+    assert.ok(expectedHeading && html.includes(expectedHeading), `${url}: missing generated event heading`);
+  }
   const cover = actual['og:image']?.[0];
   if (cover) {
     const imageUrl = new URL(cover.replace(/&amp;/g, '&'), url);
@@ -55,12 +74,23 @@ async function verifyPage(base, route, expected) {
 async function main(out = 'dist', base = 'https://platformaapp.ru') {
   const { pages: manifest, site } = JSON.parse(fs.readFileSync(path.join(out, '_seo-manifest.json'), 'utf8'));
   assert.ok(Array.isArray(manifest), 'Invalid SEO manifest');
-  const pages = [manifest.find(p => p.path === '/journal')];
-  for (const prefix of ['/journal/', '/events/', '/explore/']) pages.push(manifest.find(p => p.path.startsWith(prefix) && !p.noindex && p.canonical === new URL(p.path, site).href));
+  const catalogs = ['/journal', '/events'].map(route => {
+    const page = manifest.find(entry => entry.path === route);
+    assert.ok(page, `Missing catalog ${route} in SEO manifest`);
+    return page;
+  });
+  const events = manifest.filter(page => page.path.startsWith('/events/'));
+  const pages = [...catalogs, ...events];
+  for (const prefix of ['/journal/', '/explore/']) pages.push(manifest.find(p => p.path.startsWith(prefix) && !p.noindex && p.canonical === new URL(p.path, site).href));
   for (const page of pages.filter(Boolean)) {
     const url = await verifyPage(base, page.path, fs.readFileSync(path.join(out, page.file), 'utf8'));
     console.log(`[public HTML] OK ${url}`);
   }
+  const missing = new URL(`/events/seo-check-missing-${require('node:crypto').randomUUID()}`, base);
+  const response = await fetch(missing, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, 404, `${missing}: expected HTTP 404 for an unknown event`);
+  await response.body?.cancel();
+  console.log(`[public HTML] OK HTTP 404 ${missing}`);
 }
 if (require.main === module) main(process.argv[2], process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
 module.exports = { signals, coverIssue, verifyPage };
