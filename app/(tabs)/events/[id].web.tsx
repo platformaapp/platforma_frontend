@@ -491,16 +491,21 @@ export default function EventDetailScreenWeb() {
   // отменить запись на него (участник) — действие уже неактуально.
   const isPastEvent = !!event?.datetimeStart && new Date(event.datetimeStart).getTime() < Date.now();
 
-  // Tags, date and price share one wrapping row on both layouts.
   const metadataRow = event ? (
     <View style={styles.eventMetaRow}>
-      {event.tags?.map(tag => (
-        <Pressable key={tag} {...({ href: eventFilterPath('tag', tag), dataSet: { textLink: 'true' } } as any)}>
-          <Text style={styles.eventFormatText}>#{tag}</Text>
-        </Pressable>
-      ))}
-      <Text style={styles.eventFormatText}>{formatDatetime(event.datetimeStart)}</Text>
-      <Text style={styles.eventFormatText}>{formatPrice(event.price)}</Text>
+      <View style={styles.eventMetaGroup}>
+        <Text style={styles.eventFormatText}>{formatDatetime(event.datetimeStart)}</Text>
+        <Text style={styles.eventFormatText}>{formatPrice(event.price)}</Text>
+      </View>
+      {event.tags?.length ? (
+        <View style={[styles.eventMetaGroup, styles.eventTags]}>
+          {event.tags.map(tag => (
+            <Pressable key={tag} {...({ href: eventFilterPath('tag', tag), dataSet: { textLink: 'true' } } as any)}>
+              <Text style={styles.eventFormatText}>#{tag}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   ) : null;
 
@@ -941,10 +946,9 @@ const styles = StyleSheet.create({
   // заголовка (25/28), и у каждого блока свой случайный отступ (0, 20+24,
   // 16, 40).
   titleMobile: { fontSize: 30, lineHeight: 30, marginBottom: 24 },
-  // Формат события + теги — тот же блок, что "автор + теги" под
-  // заголовком статьи в журнале: мелкий серый текст.
-  // Теги, дата и стоимость используют единый интервал и переносятся вместе.
-  eventMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, rowGap: 8, marginBottom: 24 },
+  eventMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, marginBottom: 24 },
+  eventMetaGroup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, rowGap: 8 },
+  eventTags: { flexGrow: 1, maxWidth: '100%', justifyContent: 'flex-end' },
   eventFormatText: { fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#687076' },
   // minWidth:0 — без него flex-item по умолчанию не сжимается уже самого
   // контента (min-width:auto в CSS flexbox), и при нехватке места сжимает
