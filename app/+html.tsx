@@ -28,6 +28,32 @@ export default function Root({ children }: { children: React.ReactNode }) {
           скролл при этом остаётся полностью рабочим (колесо, клавиши, тач,
           драг).
         */}
+        <script dangerouslySetInnerHTML={{
+          __html: `
+            (function (m, e, t, r, i) {
+              m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); };
+              m[i].l = m[i].l || Date.now();
+              for (var j = 0; j < e.scripts.length; j++) {
+                if (e.scripts[j].src === r) return;
+              }
+              var script = e.createElement(t);
+              script.async = true;
+              script.src = r;
+              e.head.appendChild(script);
+            })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js?id=114908659', 'ym');
+
+            ym(114908659, 'init', {
+              ssr: true,
+              webvisor: true,
+              clickmap: true,
+              ecommerce: 'dataLayer',
+              referrer: document.referrer,
+              url: location.href,
+              accurateTrackBounce: true,
+              trackLinks: true
+            });
+          `,
+        }} />
         <style dangerouslySetInnerHTML={{
           __html: `
             html, body, #root { height: 100%; background-color: #ffffff; margin: 0; padding: 0; overflow: hidden; }
@@ -78,7 +104,18 @@ export default function Root({ children }: { children: React.ReactNode }) {
           `
         }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <noscript>
+          <div>
+            <img
+              src="https://mc.yandex.ru/watch/114908659"
+              style={{ position: 'absolute', left: '-9999px' }}
+              alt=""
+            />
+          </div>
+        </noscript>
+        {children}
+      </body>
     </html>
   );
 }
