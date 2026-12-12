@@ -158,6 +158,22 @@ export default function ArticleScreenWeb() {
   const { articleBanner } = useSiteSettings();
   const { slug } = useLocalSearchParams<{ slug: string }>();
 
+  // Capture the server metadata before Expo Head reconciles its tags.
+  const [initialSeo] = useState(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+    const path = window.location.pathname.replace(/\/$/, '');
+    const head = document.head;
+    if (!path.startsWith('/journal/') || head.querySelector('meta[property="og:type"]')?.getAttribute('content') !== 'article') return null;
+    return {
+      path,
+      canonical: head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+      robots: head.querySelector('meta[name="robots"]')?.getAttribute('content'),
+      title: document.title,
+    };
+  });
+  const routePath = slug ? `/journal/${encodeURIComponent(slug)}` : '';
+  const savedSeo = routePath === initialSeo?.path ? initialSeo : null;
+
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -244,16 +260,23 @@ export default function ArticleScreenWeb() {
     setEventCardOffset((prev) => Math.max(0, anchorTop - (cardTop - prev)));
   }, [article?.content, article?.event?.id, isMobile]);
 
-  if (loading) {
-    return <SiteShell><View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View></SiteShell>;
-  }
-
-  if (error || !article) {
+  if (loading || error || !article) {
+    const canonical = savedSeo?.canonical
+      || (loading && routePath ? `https://platformaapp.ru${routePath}` : null);
     return (
       <SiteShell>
+        <Head>
+          {savedSeo?.title ? <title>{savedSeo.title}</title> : null}
+          {canonical ? <link rel="canonical" href={canonical} /> : null}
+          {savedSeo?.robots ? <meta name="robots" content={savedSeo.robots} /> : null}
+        </Head>
         <View style={styles.centered}>
-          <Text style={styles.errorText}>{error || 'Материал не найден'}</Text>
-          <Pressable style={styles.retryButton} onPress={load}><Text style={styles.retryButtonText}>Повторить</Text></Pressable>
+          {loading ? <ActivityIndicator size="large" color="#010101" /> : (
+            <>
+              <Text style={styles.errorText}>{error || 'Материал не найден'}</Text>
+              <Pressable style={styles.retryButton} onPress={load}><Text style={styles.retryButtonText}>Повторить</Text></Pressable>
+            </>
+          )}
         </View>
       </SiteShell>
     );
