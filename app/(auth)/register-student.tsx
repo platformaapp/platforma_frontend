@@ -1,3 +1,4 @@
+import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
@@ -49,6 +50,7 @@ export default function RegisterStudentScreen() {
     fullName?: string;
     email?: string;
     phone?: string;
+    telegram?: string;
     password?: string;
     password2?: string;
   }>({});
@@ -112,6 +114,8 @@ export default function RegisterStudentScreen() {
       newErrors.password2 = 'Пароли не совпадают!';
     }
     
+    if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
+    if (!telegram.trim().replace(/^@/, '').trim()) newErrors.telegram = 'Укажите Telegram';
     setErrors(newErrors);
     
     // Если есть ошибки, не отправляем запрос
@@ -291,6 +295,7 @@ export default function RegisterStudentScreen() {
       </View>
 
       <View>
+        <RegistrationEmailNotice />
         <LabeledInput 
           placeholder="Почта" 
           value={email} 
@@ -329,11 +334,13 @@ export default function RegisterStudentScreen() {
       </View>
 
       <LabeledInput
-        placeholder="Телеграм (необязательно)"
+        placeholder="Телеграм"
         value={telegram}
-        onChangeText={(text: string) => setTelegram(text.replace(/^@/, ''))}
+        onChangeText={(text: string) => { setTelegram(text.replace(/^@/, '')); setErrors((e) => ({ ...e, telegram: undefined })); }}
         autoCapitalize="none"
+        error={errors.telegram}
       />
+      {errors.telegram && <ThemedText style={styles.errorText}>{errors.telegram}</ThemedText>}
 
       <Pressable style={[styles.upload, avatarUri && styles.uploadWithPhotoContainer]} onPress={pickImage}>
         {avatarUri ? (

@@ -134,7 +134,7 @@ export default function MentorsScreenWeb() {
     .filter((t) => !activeTag || t.tags?.includes(activeTag));
 
   // Пагинация — 4 строки контента на страницу. Колонок в строке разное
-  // число на десктопе/мобильном (см. card/cardMobile: flexBasis 23.5%/46%,
+  // число на десктопе/мобильном (см. card/cardMobile: ширина за вычетом промежутков,
   // т.е. 4 и 2 в ряд), поэтому и размер страницы разный.
   const COLS_DESKTOP = 4;
   const COLS_MOBILE = 2;
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   activeTagChipText: { fontFamily: 'Gramatika-Regular', fontSize: 16, color: '#687076' },
   filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 86, marginTop: 50 },
   filtersGroup: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 46, rowGap: 12, flexShrink: 1 },
-  filterPillRight: { marginLeft: 'auto', marginRight: 0, paddingLeft: 24 },
+  filterPillRight: { marginLeft: 'auto', flexShrink: 0, paddingLeft: 24 },
   filterPillText: { fontFamily: 'Gramatika-Regular', fontSize: 30, lineHeight: 27, color: '#838383' },
   filterPillTextActive: { color: '#010101', fontFamily: 'Gramatika-Regular', fontWeight: 'normal' },
   // Вариант Б, тот же, что и «Написать текст» на /journal и «Создать
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   errorText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#E02D2D', textAlign: 'center' },
   emptyText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#687076' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 24, rowGap: 48 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 24, rowGap: 48, width: '100%' },
   // Отступ сверху на мобильном — как у mobileList на /events (gap:28,
   // marginTop:30) — без него сетка начиналась почти вплотную под
   // заголовком, с меньшим зазором от стрелки "назад" в шапке, чем на
@@ -314,11 +314,9 @@ const styles = StyleSheet.create({
   // (не auto-fit — flexGrow:1 при полной ширине CONTENT_MAX_WIDTH давал 5),
   // высота каждой карточки своя (alignItems:'flex-start' на grid — без
   // растяжения по строке), 2 колонки на мобильном.
-  card: { flexBasis: '23.5%', flexGrow: 0, minWidth: 0 },
-  // Мобильная карточка — 2 в ряд (не на всю ширину). 46%, не 47% — с
-  // columnGap:24 и шириной экрана 390 47% давал переполнение на ~4px и
-  // карточки переносились по одной в ряд вместо двух.
-  cardMobile: { flexBasis: '46%' },
+  card: { flexBasis: 'calc((100% - 72px) / 4)' as any, flexGrow: 0, minWidth: 0 },
+  // Две колонки с одним промежутком 24px.
+  cardMobile: { flexBasis: 'calc((100% - 24px) / 2)' as any },
   // paddingBottom-в-процентах вместо aspectRatio: последний ломается для
   // "портретных" (height>width) картинок внутри column-flex контейнера —
   // aspect-ratio там игнорируется браузером и картинка схлопывается по

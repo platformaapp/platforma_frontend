@@ -6,11 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackArrowIcon } from '@/components/web/back-arrow-icon';
 import { useSiteSettings } from '@/hooks/use-site-settings';
 
-// Нативный фолбэк для about-us.web.tsx (страница "О нас", см. там) — Metro
-// требует файл без платформенного суффикса рядом с .web.tsx (та же схема,
-// что и у остальных .web.tsx экранов в app/, см. [id].tsx рядом с [id].web.tsx).
-// Сам пункт недоступен из нативной навигации — ссылка p(34) есть только в
-// десктопной веб-шапке (components/web/site-header.tsx).
 const DEFAULT_PHOTO = require('@/assets/images/about-us-photo.webp');
 const DEFAULT_HEADING = 'О нас';
 const DEFAULT_TEXT =

@@ -14,13 +14,6 @@ import { openInNewTab } from '@/lib/open-in-new-tab';
 const SHORT_BIO_LIMIT = 70;
 const ABOUT_LIMIT = 400;
 
-/**
- * Веб-версия регистрации наставника, шаг 2. В отличие от нативной версии
- * (register-tutor-step2.tsx), здесь данные реально уходят на бэкенд через
- * PUT /tutor/profile — в нативной версии это была заглушка (setTimeout),
- * собранные поля никуда не отправлялись. Нативную не трогаем (вне
- * текущей задачи — только веб), но стоит знать про этот разрыв.
- */
 export default function RegisterTutorStep2ScreenWeb() {
   const router = useRouter();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
@@ -37,7 +30,7 @@ export default function RegisterTutorStep2ScreenWeb() {
   // тогда router.back() молча ничего не делает, и попап нечем закрыть.
   const handleClose = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/events' as any));
 
-  const rateValue = hourlyRate ? parseInt(hourlyRate) || 0 : 0;
+  const rateValue = Number(hourlyRate.trim());
 
   async function pickImage() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -49,6 +42,17 @@ export default function RegisterTutorStep2ScreenWeb() {
   async function onSubmit() {
     setError(null);
     if (!avatarUri) { setError('Загрузите фотографию — это обязательное поле'); return; }
+    const missing = [
+      !shortBio.trim() && 'короткое био',
+      !specialization?.trim() && 'специализацию',
+      !about.trim() && 'рассказ о себе',
+      !groupMeetings.trim() && 'ответ о групповых встречах',
+      (!hourlyRate.trim() || !Number.isFinite(rateValue) || rateValue < 0) && 'стоимость часа',
+    ].filter(Boolean);
+    if (missing.length) {
+      setError(`Заполните: ${missing.join(', ')}.`);
+      return;
+    }
     setIsSubmitting(true);
     try {
       let avatarUrl: string | undefined;
@@ -57,9 +61,9 @@ export default function RegisterTutorStep2ScreenWeb() {
       await updateTutorProfile({
         shortBio: shortBio.trim() || undefined,
         bio: about.trim() || undefined,
-        hourlyRate: rateValue > 0 ? rateValue : undefined,
+        hourlyRate: rateValue,
         groupMeetings: groupMeetings.trim() || undefined,
-        specialization: specialization ?? undefined,
+        specialization: specialization?.trim(),
         avatarUrl,
       });
 

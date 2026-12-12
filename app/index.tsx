@@ -48,7 +48,7 @@ export default function IntroScreen() {
       }, i * STAGGER_MS)
     );
 
-    Animated.sequence([
+    const intro = Animated.sequence([
       // Lines appear one by one
       Animated.stagger(
         STAGGER_MS,
@@ -76,11 +76,22 @@ export default function IntroScreen() {
         easing: Easing.in(Easing.ease),
         useNativeDriver: true,
       }),
-    ]).start(() => {
+    ]);
+    let navigated = false;
+    const openEvents = () => {
+      if (navigated) return;
+      navigated = true;
       router.replace('/(tabs)/events');
-    });
+    };
+    const fallback = setTimeout(openEvents, 4500);
+    intro.start(({ finished }) => { if (finished) openEvents(); });
 
-    return () => { hapticTimers.forEach(clearTimeout); };
+    return () => {
+      navigated = true;
+      clearTimeout(fallback);
+      hapticTimers.forEach(clearTimeout);
+      intro.stop();
+    };
   }, []);
 
   return (

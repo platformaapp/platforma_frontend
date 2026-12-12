@@ -1,4 +1,9 @@
-export const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://platformaapp.ru';
+import { Platform } from 'react-native';
+
+const configuredApiBase = process.env.EXPO_PUBLIC_API_BASE?.trim();
+export const API_BASE = Platform.OS === 'web'
+  ? configuredApiBase ?? 'https://platformaapp.ru'
+  : configuredApiBase || 'https://platformaapp.ru';
 
 export const endpoints = {
   register: `${API_BASE}/api/auth/register`,

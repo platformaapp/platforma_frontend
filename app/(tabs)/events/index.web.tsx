@@ -316,7 +316,7 @@ export default function EventsScreenWeb() {
             <Text style={[styles.title, isMobile && styles.titleMobile]}>Ближайшие события</Text>
           </Pressable>
           {isMobile ? (
-            <Pressable onPress={() => router.push('/about' as any)}>
+            <Pressable onPress={() => router.push('/about-us')}>
               <Text style={styles.aboutLink}>О сервисе</Text>
             </Pressable>
           ) : null}

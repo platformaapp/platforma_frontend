@@ -100,6 +100,9 @@ export default function AdminUserDetailScreen() {
   const [savingTags, setSavingTags] = useState(false);
   const [tagsError, setTagsError] = useState('');
   const [tagsSaved, setTagsSaved] = useState(false);
+  const [commissionInput, setCommissionInput] = useState('');
+  const [savingCommission, setSavingCommission] = useState(false);
+  const [commissionMessage, setCommissionMessage] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -126,6 +129,7 @@ export default function AdminUserDetailScreen() {
         const data = await res.json();
         const raw = data?.data ?? data?.user ?? data;
         if (active) setTags(Array.isArray(raw.tags) ? raw.tags : []);
+        if (active) setCommissionInput(String(raw.commissionRate ?? raw.commission_rate ?? ''));
         if (active) setUser({
           id: String(raw.id ?? ''),
           email: raw.email ?? '',
@@ -207,6 +211,43 @@ export default function AdminUserDetailScreen() {
       setActionError('Не удалось выполнить действие');
     } finally {
       setActioning(false);
+    }
+  }
+
+  async function handleSaveCommission() {
+    if (!id || savingCommission) return;
+    const input = commissionInput.trim().replace(',', '.');
+    const rate = input ? Number(input) : null;
+    if (input && (!/^\d+(?:\.\d{1,2})?$/.test(input) || rate === null || rate > 100)) {
+      setCommissionMessage('Введите процент от 0 до 100, до двух знаков после запятой.');
+      return;
+    }
+
+    setSavingCommission(true);
+    setCommissionMessage('');
+    try {
+      const token = await getAdminToken();
+      if (!token) { router.replace('/admin/login'); return; }
+      const res = await fetch(`${endpoints.adminUsers}/${id}/commission`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ commissionRate: rate }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        await clearAdminToken();
+        router.replace('/admin/login');
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.message ?? `Ошибка ${res.status}`);
+      }
+      setUser(current => current && { ...current, commissionRate: rate });
+      setCommissionMessage('Комиссия сохранена');
+    } catch (error) {
+      setCommissionMessage(error instanceof Error ? error.message : 'Не удалось сохранить комиссию');
+    } finally {
+      setSavingCommission(false);
     }
   }
 
@@ -336,6 +377,28 @@ export default function AdminUserDetailScreen() {
             label="Комиссия"
             value={user.commissionRate != null ? `${user.commissionRate}%` : 'Платформенная (по умолчанию)'}
           />
+          {hasTutorProfile && (
+            <View style={styles.commissionEditor}>
+              <TextInput
+                accessibilityLabel="Индивидуальная комиссия в процентах"
+                style={styles.rejectInput}
+                placeholder="Платформенная комиссия"
+                keyboardType="decimal-pad"
+                value={commissionInput}
+                editable={!savingCommission}
+                onChangeText={(value) => { setCommissionInput(value); setCommissionMessage(''); }}
+              />
+              <Text style={styles.rowLabel}>Оставьте поле пустым, чтобы вернуть платформенную комиссию.</Text>
+              {commissionMessage ? <Text accessibilityLiveRegion="polite">{commissionMessage}</Text> : null}
+              <Pressable
+                style={[styles.approveActionBtn, savingCommission && styles.btnDisabled]}
+                onPress={handleSaveCommission}
+                disabled={savingCommission}
+              >
+                <Text style={styles.approveActionBtnText}>{savingCommission ? 'Сохраняем…' : 'Сохранить комиссию'}</Text>
+              </Pressable>
+            </View>
+          )}
           <Row label="Метод оплаты по умолч." value={user.defaultPaymentMethodId} />
         </Section>
 
@@ -457,6 +520,7 @@ const styles = StyleSheet.create({
   rejectActionBtnText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#721c24' },
   cancelActionBtn: { flex: 1, borderWidth: 1, borderColor: '#1E1E1E', height: 44, alignItems: 'center', justifyContent: 'center' },
   cancelActionBtnText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#181818' },
+  commissionEditor: { gap: 8, paddingVertical: 12 },
   rejectInput: {
     borderBottomWidth: 1, borderColor: '#1E1E1E',
     paddingHorizontal: 12, paddingVertical: 10,

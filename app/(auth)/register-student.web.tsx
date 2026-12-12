@@ -1,3 +1,4 @@
+import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -24,16 +25,11 @@ function translateAuthError(message: string): string {
   return message;
 }
 
-/**
- * Веб-версия регистрации студента (см. register-student.tsx для нативной).
- * ВАЖНО: макет для веба не содержит поля телефона — в отличие от нативной формы,
- * где оно обязательное. Бэкенду нужно принимать /api/auth/register без `phone`
- * (см. итоговое резюме в чате) — иначе тут будет падать 400.
- */
 export default function RegisterStudentScreenWeb() {
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [telegram, setTelegram] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
@@ -43,7 +39,7 @@ export default function RegisterStudentScreenWeb() {
   const [registration, setRegistration] = useState<any>(null);
   const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ fullName?: string; email?: string; password?: string; password2?: string }>({});
+  const [errors, setErrors] = useState<{ fullName?: string; email?: string; phone?: string; telegram?: string; password?: string; password2?: string }>({});
   // canGoBack() может быть false (зашли по прямой ссылке/обновили страницу) —
   // тогда router.back() молча ничего не делает, и попап нечем закрыть.
   const handleClose = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/events' as any));
@@ -75,6 +71,10 @@ export default function RegisterStudentScreenWeb() {
 
   async function onSubmit() {
     const newErrors: typeof errors = {};
+    const phoneDigits = phone.replace(/\D/g, '');
+    const phoneMatch = phoneDigits.match(/^(?:[78])?(\d{10})$/);
+    if (!phoneMatch) newErrors.phone = phone.trim() ? 'Неверный формат телефона' : 'Укажите телефон';
+    if (!telegram.trim().replace(/^@/, '').trim()) newErrors.telegram = 'Укажите Telegram';
     if (!fullName.trim()) newErrors.fullName = 'Поле не заполнено!';
     if (!email.trim()) newErrors.email = 'Поле не заполнено!';
     else if (!email.includes('@')) newErrors.email = 'Неверный формат email';
@@ -82,9 +82,10 @@ export default function RegisterStudentScreenWeb() {
     if (!password2.trim()) newErrors.password2 = 'Поле не заполнено!';
     else if (password !== password2) newErrors.password2 = 'Пароли не совпадают!';
 
+    if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
     setErrors(newErrors);
     setGeneralError(null);
-    if (Object.keys(newErrors).length > 0) return;
+    if (Object.keys(newErrors).length > 0 || !phoneMatch) return;
 
     if (!avatarUri) { setAvatarUploadError('Загрузите фотографию — это обязательное поле'); return; }
     const MAX_SIZE = 8 * 1024 * 1024;
@@ -101,6 +102,7 @@ export default function RegisterStudentScreenWeb() {
         fullName: fullName.trim(),
         role: 'student',
         bio: '',
+        phone: '+7' + phoneMatch[1],
       };
       if (telegram.trim()) requestBody.telegram = telegram.trim().replace(/^@/, '');
 
@@ -200,11 +202,15 @@ export default function RegisterStudentScreenWeb() {
         <PlusField label="Имя" value={fullName} error={errors.fullName}
           onChangeText={(t) => { setFullName(t); if (errors.fullName) setErrors((e) => ({ ...e, fullName: undefined })); }} />
 
-        <PlusField label="Почта" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
+        <RegistrationEmailNotice />
+            <PlusField label="Почта" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
           onChangeText={(t) => { setEmail(t); if (errors.email) setErrors((e) => ({ ...e, email: undefined })); }} />
 
-        <PlusField label="Телеграм" value={telegram} autoCapitalize="none" placeholder="Телеграм без @"
-          onChangeText={(t) => setTelegram(t.replace(/^@/, ''))} />
+        <PlusField label="Телефон" value={phone} error={errors.phone} keyboardType="phone-pad"
+              onChangeText={(value) => { setPhone(value); setErrors((e) => ({ ...e, phone: undefined })); }} />
+
+            <PlusField label="Телеграм" value={telegram} error={errors.telegram} autoCapitalize="none" placeholder="Телеграм без @"
+          onChangeText={(t) => { setTelegram(t.replace(/^@/, '')); setErrors((e) => ({ ...e, telegram: undefined })); }} />
 
         <View style={styles.fieldWrap}>
           <Text style={styles.label}>Фото *</Text>

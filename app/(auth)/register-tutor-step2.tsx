@@ -17,6 +17,7 @@ export default function RegisterTutorStep2Screen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [shortBio, setShortBio] = useState('');
+  const [specialization, setSpecialization] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
@@ -24,7 +25,7 @@ export default function RegisterTutorStep2Screen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isEditingRate, setIsEditingRate] = useState(true);
 
-  const rateValue = hourlyRate ? parseInt(hourlyRate) || 0 : 0;
+  const rateValue = Number(hourlyRate.trim());
   const commission = rateValue * 0.1;
   const finalAmount = rateValue - commission;
 
@@ -52,10 +53,21 @@ export default function RegisterTutorStep2Screen() {
 
   async function onSubmit() {
     if (!avatarUri) { Alert.alert('Фото обязательно', 'Загрузите фотографию'); return; }
+    const missing = [
+      !shortBio.trim() && 'короткое био',
+      !specialization?.trim() && 'специализацию',
+      !about.trim() && 'рассказ о себе',
+      !groupMeetings.trim() && 'ответ о групповых встречах',
+      (!hourlyRate.trim() || !Number.isFinite(rateValue) || rateValue < 0) && 'стоимость часа',
+    ].filter(Boolean);
+    if (missing.length) {
+      Alert.alert('Заполните поля', missing.join(', '));
+      return;
+    }
     setIsSubmitting(true);
     try {
       const avatarUrl = await uploadEventImage(avatarUri);
-      await updateTutorProfile({ avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, groupMeetings: groupMeetings.trim() });
+      await updateTutorProfile({ avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
       router.replace('/tutor-application-sent');
     } catch (e: any) {
       Alert.alert('Ошибка', e?.message ?? 'Неизвестная ошибка');
@@ -160,6 +172,15 @@ export default function RegisterTutorStep2Screen() {
               <ThemedText style={styles.commissionText}>Комиссия 10%</ThemedText>
             )}
           </View>
+
+          <TextInput
+            placeholder="Специализация"
+            placeholderTextColor="#888"
+            style={styles.input}
+            value={specialization}
+            onChangeText={setSpecialization}
+            maxLength={1000}
+          />
 
           <TextInput
             placeholder="Собираетесь ли вы проводить групповые встречи? Как часто?"

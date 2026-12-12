@@ -164,7 +164,7 @@ export default function EventsScreen() {
     <View style={styles.container}>
       <View style={[styles.titleRow, { paddingTop: insets.top + 16 }]}>
         <Pressable accessibilityLabel="Все события" onPress={() => router.replace('/events' as any)}><Text style={styles.titleText}>БЛИЖАЙШИЕ СОБЫТИЯ</Text></Pressable>
-        <Pressable onPress={() => router.push('/about' as any)}>
+        <Pressable onPress={() => router.push('/about-us')}>
           <Text style={styles.aboutLink}>О сервисе</Text>
         </Pressable>
       </View>

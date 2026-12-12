@@ -1,3 +1,4 @@
+import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import React, { useMemo, useState } from 'react';
@@ -66,7 +67,7 @@ export default function RegisterTutorScreen() {
     } else if (!isValidPhoneRU(phoneRaw)) {
       newErrors.phone = 'Неверный формат телефона';
     }
-    if (!telegram.trim()) {
+    if (!telegram.trim().replace(/^@/, '').trim()) {
       newErrors.telegram = 'Поле не заполнено!';
     }
     if (password.length < 7) {
@@ -78,6 +79,7 @@ export default function RegisterTutorScreen() {
       newErrors.password2 = 'Пароли не совпадают!';
     }
     
+    if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
     setErrors(newErrors);
     
     // Если есть ошибки, не отправляем запрос
@@ -236,6 +238,7 @@ export default function RegisterTutorScreen() {
       </View>
 
       <View>
+        <RegistrationEmailNotice />
         <LabeledInput 
           placeholder="Почта" 
           value={email} 
