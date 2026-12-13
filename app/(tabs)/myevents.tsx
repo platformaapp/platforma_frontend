@@ -1,3 +1,4 @@
+import { bookingPaymentLabel } from '@/lib/slots-utils';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
@@ -33,6 +34,7 @@ type EventItem = MyEventItem & {
 };
 
 type BookingItem = {
+  paymentInfo?: { payment_status: string; payment_id?: string };
   id: string;
   slotId?: string;
   slot_id?: string;
@@ -323,7 +325,7 @@ export default function MyEventsScreen() {
           : [];
         for (const b of rawList) {
           const id = String(b.id ?? '');
-          if (seenIds.has(id)) continue;
+          if (b.status === 'cancelled' || seenIds.has(id)) continue;
           seenIds.add(id);
           mergedBookings.push({
             ...b,
@@ -532,7 +534,7 @@ export default function MyEventsScreen() {
     const isPast = meetingTs != null ? meetingTs < nowTs : false;
     const FIVE_MIN = 5 * 60 * 1000;
     const NINETY_MIN = 90 * 60 * 1000;
-    const isNearlyStarting = meetingTs != null &&
+    const isNearlyStarting = item.status !== 'pending' && meetingTs != null &&
       nowTs >= meetingTs - FIVE_MIN &&
       nowTs <= meetingTs + NINETY_MIN;
     return (
@@ -548,7 +550,7 @@ export default function MyEventsScreen() {
           )}
           <View style={styles.cardTitleBox}>
             <Text style={styles.cardTitle}>Личная встреча</Text>
-            {item.status ? <Text style={styles.bookingStatus}>{translateStatus(item.status)}</Text> : null}
+            {item.status ? <Text style={styles.bookingStatus}>{bookingPaymentLabel(item) || translateStatus(item.status)}</Text> : null}
             {formatPrice(item.price) ? <Text style={styles.cardPrice}>{formatPrice(item.price)}</Text> : null}
           </View>
         </Pressable>

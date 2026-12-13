@@ -1,3 +1,4 @@
+import { TutorSlotTime } from '@/components/tutor-slot-time';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthError } from '@/lib/api/auth-error';
 import { createTutorSlot, getTutorProfile, getTutorSlots, type Slot } from '@/lib/api/tutor';
-import { toDisplayDate, dayFromDate } from '@/lib/slots-utils';
+import { slotDateTimeMs, toDisplayDate, dayFromDate } from '@/lib/slots-utils';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -88,7 +89,7 @@ export default function AddSlotScreen() {
         .then((tp: any) => {
           if (cancelled) return;
           const rate = tp.hourlyRate ?? tp.hourly_rate ?? tp.pricePerHour;
-          if (typeof rate === 'number') setHourlyRate(rate);
+          if (rate != null && Number.isFinite(Number(rate))) setHourlyRate(Number(rate));
         })
         .catch(() => {});
       getTutorSlots()
@@ -96,7 +97,7 @@ export default function AddSlotScreen() {
           if (!cancelled) {
             const nowTs = Date.now();
             setExistingSlots(data.filter((s) => {
-              try { return new Date(`${s.date}T${s.time}:00`).getTime() > nowTs; } catch { return true; }
+              try { return slotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
             }));
           }
         })
@@ -222,7 +223,7 @@ export default function AddSlotScreen() {
               <Text style={styles.slotText}>{dayFromDate(slot.date)}</Text>
             </View>
             <View style={styles.slotCellTime}>
-              <Text style={styles.slotText}>{slot.time.slice(0, 5)}</Text>
+              <TutorSlotTime slot={slot} compact />
             </View>
           </View>
         ))}
@@ -419,7 +420,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderColor: '#1E1E1E',
   },
-  slotCellTime: { flex: 1, justifyContent: 'center', paddingHorizontal: 12 },
+  slotCellTime: { flex: 1.6, justifyContent: 'center', paddingHorizontal: 12 },
   slotText: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },
 
   draftRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },

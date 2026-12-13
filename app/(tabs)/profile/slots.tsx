@@ -1,3 +1,4 @@
+import { TutorSlotTime } from '@/components/tutor-slot-time';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -11,7 +12,7 @@ import {
   getTutorSlots,
   type Slot,
 } from '@/lib/api/tutor';
-import { dayFromDate, toDisplayDate } from '@/lib/slots-utils';
+import { slotDateTimeMs, dayFromDate, toDisplayDate } from '@/lib/slots-utils';
 
 export default function SlotsScreen() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function SlotsScreen() {
           if (!cancelled) {
             const nowTs = Date.now();
             setSlotsState(data.filter((s) => {
-              try { return new Date(`${s.date}T${s.time}:00`).getTime() > nowTs; } catch { return true; }
+              try { return slotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
             }));
           }
         })
@@ -116,7 +117,7 @@ export default function SlotsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {slots.map((slot) => (
           <View key={slot.id} style={styles.slotRow}>
-            {isDeleteMode && (
+            {isDeleteMode && slot.status !== 'booked' && (
               <Pressable
                 style={styles.deleteButton}
                 onPress={() => removeSlot(slot.id)}
@@ -131,7 +132,7 @@ export default function SlotsScreen() {
               <Text style={styles.slotText}>{dayFromDate(slot.date)}</Text>
             </View>
             <View style={styles.slotCellTime}>
-              <Text style={styles.slotText}>{slot.time}</Text>
+              <TutorSlotTime slot={slot} compact />
             </View>
           </View>
         ))}
@@ -235,7 +236,7 @@ const styles = StyleSheet.create({
     borderColor: '#1E1E1E',
   },
   slotCellTime: {
-    flex: 1,
+    flex: 1.6,
     justifyContent: 'center',
     paddingHorizontal: 12,
   },

@@ -1,3 +1,4 @@
+import { TutorSlotTime } from '@/components/tutor-slot-time';
 import { creatorEntryPath } from '@/lib/creator-entry';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -1196,12 +1197,12 @@ export default function ProfileScreenWeb() {
           </View>
         )}
 
-        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Свободные слоты</Text>
+        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Расписание встреч</Text>
         {slots.length === 0 ? <Text style={styles.emptyText}>Слотов пока нет</Text> : groupSlotsByDate(slots).map((group) => (
           <View key={group.date} style={styles.slotDateGroup}>
             <Text style={styles.slotDateLabel}>{formatSlotDateLabel(group.date)}</Text>
             <View style={styles.slotTimesRow}>
-              {group.slots.map((s) => <Text key={s.id} style={styles.slotTimeText}>{s.time.slice(0, 5)}</Text>)}
+              {group.slots.map((s) => <TutorSlotTime key={s.id} slot={s} />)}
             </View>
           </View>
         ))}
@@ -1529,6 +1530,9 @@ export default function ProfileScreenWeb() {
                   <Text style={styles.slotDateLabel}>{formatSlotDateLabel(group.date)}</Text>
                   <View style={styles.slotTimesRow}>
                     {group.slots.map((s) => {
+                      if (s.status === 'booked' || s.status === 'cancelled') {
+                        return <TutorSlotTime key={s.id} slot={s} />;
+                      }
                       const active = selectedSlotId === s.id || hoveredSlotId === s.id;
                       return (
                         <Pressable

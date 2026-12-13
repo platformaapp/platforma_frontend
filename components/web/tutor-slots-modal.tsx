@@ -2,18 +2,14 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { endpoints } from '@/constants/env';
-import { bindPaymentMethod, getPaymentMethods } from '@/lib/api/student-payments';
-import { getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
+import { bookTutorSlot, getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthToken } from '@/lib/auth';
-import { authedFetch } from '@/lib/authed-fetch';
 import { slotDateTimeMs } from '@/lib/slots-utils';
 
-import { PlusField } from './plus-field';
 import { useIsMobileWeb } from './site-shell';
 
 type SlotItem = { id: string; rawDate: string; time: string; price?: number };
-type Step = 'pick' | 'confirm' | 'addCard' | 'success' | 'failed';
+type Step = 'pick' | 'confirm' | 'pending' | 'success' | 'failed';
 
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
@@ -50,13 +46,6 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
   const [step, setStep] = useState<Step>('pick');
   const [isBooking, setIsBooking] = useState(false);
   const [bookError, setBookError] = useState('');
-  const [isAddingCard, setIsAddingCard] = useState(false);
-  const [addCardError, setAddCardError] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [rememberCard, setRememberCard] = useState(false);
-
   useEffect(() => {
     if (!visible || !tutorId) return;
     // Сбрасываем на "выбор слота" при каждом открытии — иначе повторное
@@ -128,49 +117,21 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
     setIsBooking(true);
     setBookError('');
     try {
-      const cards = await getPaymentMethods();
-      if (!cards.length) { setStep('addCard'); return; }
-      const card = cards.find((c) => c.isDefault) ?? cards[0];
-
-      const res = await authedFetch(endpoints.studentBookings, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId: selected.id, payment_method_id: card.id }),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        if (res.status === 409) { setStep('success'); return; }
-        throw new Error(data?.message ?? 'Повторите попытку или попробуйте оплатить с другой карты');
-      }
-
-      const confirmUrl = data?.confirmation_url ?? data?.confirmationUrl ?? data?.redirect_url ?? null;
-      if (confirmUrl) {
-        const w = (globalThis as any).window;
-        if (w) w.location.href = confirmUrl;
+      const result = await bookTutorSlot(selected.id);
+      if (result.status === 'redirect') {
+        window.location.assign(result.url);
         return;
       }
-      setStep('success');
+      if (result.status === 'pending' && result.id) {
+        window.location.assign('/myevents?sessionPayment=' + encodeURIComponent(result.id));
+        return;
+      }
+      setStep(result.status === 'confirmed' ? 'success' : 'pending');
     } catch (e: any) {
       setBookError(e?.message ?? 'Повторите попытку или попробуйте оплатить с другой карты');
       setStep('failed');
     } finally {
       setIsBooking(false);
-    }
-  }
-
-  async function handleAddCard() {
-    if (isAddingCard) return;
-    setIsAddingCard(true);
-    setAddCardError('');
-    try {
-      const { confirmationUrl } = await bindPaymentMethod();
-      const w = (globalThis as any).window;
-      if (w) w.location.href = confirmationUrl;
-    } catch (e: any) {
-      setAddCardError(e?.message ?? 'Не удалось привязать карту');
-    } finally {
-      setIsAddingCard(false);
     }
   }
 
@@ -194,9 +155,9 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             ) : (
               <Text style={[styles.title, isMobile && styles.titleMobile, step === 'failed' && styles.titleError]}>
                 {step === 'confirm' ? 'Подтверждение записи'
-                  : step === 'addCard' ? 'Новая карта'
-                  : step === 'failed' ? 'Оплата не прошла'
-                  : 'Оплата прошла'}
+                  : step === 'pending' ? 'Проверяем оплату'
+                  : step === 'failed' ? 'Запись не подтверждена'
+                  : 'Запись подтверждена'}
               </Text>
             )}
             <Pressable onPress={onClose} hitSlop={8}>
@@ -208,46 +169,16 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             <View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View>
           ) : error ? (
             <Text style={styles.errorText}>{error}</Text>
-          ) : step === 'success' ? (
+          ) : step === 'success' || step === 'pending' ? (
             <View style={styles.successBody}>
-              <Text style={styles.successText}>Чек отправили вам на почту</Text>
-              <Text style={styles.successText}>Возврат возможен не позднее, чем за 24 часа до начала</Text>
+              <Text style={styles.successText}>{step === 'pending'
+                ? 'Платёж обрабатывается. Проверьте «Мои записи» перед повторной оплатой.'
+                : selected?.price === 0 ? 'Вы записаны на бесплатную встречу.' : 'Встреча оплачена.'}</Text>
             </View>
           ) : step === 'failed' ? (
             <View style={styles.failedBody}>
               <Text style={styles.failedMessage}>{bookError}</Text>
-              <View style={styles.cardFooterRow}>
-                <Pressable onPress={() => { setBookError(''); setStep('addCard'); }}>
-                  <Text style={styles.changeCardLink}>Сменить карту</Text>
-                </Pressable>
-                <Pressable onPress={handleBook} disabled={isBooking}>
-                  <Text style={[styles.payLink, isBooking && styles.payLinkDisabled]}>{isBooking ? 'Оплата…' : 'Попробовать ещё раз'}</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : step === 'addCard' ? (
-            <View style={styles.cardForm}>
-              <PlusField label="Номер карты" value={cardNumber} onChangeText={setCardNumber} keyboardType="numeric" />
-              <View style={styles.cardRow}>
-                <View style={styles.cardRowItem}>
-                  <PlusField label="ММ/ГГ" value={cardExpiry} onChangeText={setCardExpiry} />
-                </View>
-                <View style={styles.cardRowItem}>
-                  <PlusField label="CVV" value={cardCvv} onChangeText={setCardCvv} keyboardType="numeric" />
-                </View>
-              </View>
-
-              {addCardError ? <Text style={styles.errorText}>{addCardError}</Text> : null}
-
-              <View style={styles.cardFooterRow}>
-                <Pressable style={styles.checkboxRow} onPress={() => setRememberCard((v) => !v)} hitSlop={8}>
-                  <View style={[styles.checkboxCircle, rememberCard && styles.checkboxCircleActive]} />
-                  <Text style={styles.checkboxLabel}>Запомнить карту</Text>
-                </Pressable>
-                <Pressable onPress={handleAddCard} disabled={isAddingCard}>
-                  <Text style={[styles.payLink, isAddingCard && styles.payLinkDisabled]}>{isAddingCard ? 'Открываем…' : 'Оплатить'}</Text>
-                </Pressable>
-              </View>
+              <Pressable onPress={onClose}><Text style={styles.payLink}>Закрыть</Text></Pressable>
             </View>
           ) : step === 'confirm' && selected ? (
             <View>
@@ -258,7 +189,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
               {selected.price != null ? <Text style={styles.confirmPrice}>{selected.price.toLocaleString('ru-RU')} Р</Text> : null}
 
               <Pressable style={styles.payLinkSpacing} onPress={handleBook} disabled={isBooking}>
-                <Text style={[styles.payLink, isBooking && styles.payLinkDisabled]}>{isBooking ? 'Оплата…' : 'Оплатить'}</Text>
+                <Text style={[styles.payLink, isBooking && styles.payLinkDisabled]}>{isBooking ? 'Оформляем…' : selected.price === 0 ? 'Записаться' : 'Оплатить'}</Text>
               </Pressable>
             </View>
           ) : groupedSlots.length === 0 ? (
@@ -306,7 +237,7 @@ const styles = StyleSheet.create({
   modalHeaderTextCol: { flex: 1 },
   closeText: { fontSize: 18, color: '#687076', padding: 4 },
 
-  // flex:1/minWidth:0 — на шагах без modalHeaderTextCol (confirm/addCard/
+  // flex:1/minWidth:0 — на шагах без modalHeaderTextCol (confirm/pending/
   // success/failed) title рендерится прямо в modalHeaderRow, рядом с ✕, и
   // должен сжиматься/переноситься в оставшееся место, а не выталкивать ✕
   // за пределы ряда.
@@ -340,14 +271,6 @@ const styles = StyleSheet.create({
   payLinkDisabled: { color: '#9B9B9B' },
   payLinkSpacing: { alignSelf: 'flex-end', marginTop: 40 },
 
-  cardForm: { marginTop: 8 },
-  cardRow: { flexDirection: 'row', gap: 16 },
-  cardRowItem: { flex: 1 },
-  cardFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, flexWrap: 'wrap', gap: 12 },
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  checkboxCircle: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: '#D6DBE0' },
-  checkboxCircleActive: { backgroundColor: '#010101', borderColor: '#010101' },
-  checkboxLabel: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
 
   successBody: { marginTop: 8, gap: 8 },
   successText: { fontSize: 18, lineHeight: 22, fontFamily: 'Gramatika-Regular', color: '#687076' },
@@ -355,5 +278,4 @@ const styles = StyleSheet.create({
   titleError: { color: '#E02D2D' },
   failedBody: { marginTop: 8 },
   failedMessage: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#E02D2D', marginBottom: 40 },
-  changeCardLink: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
 });

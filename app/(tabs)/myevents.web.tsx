@@ -1,7 +1,9 @@
+import { bookingPaymentLabel } from '@/lib/slots-utils';
 import { RECOMMENDATION_GAP } from '@/lib/recommendation-spacing';
 import { eventPath, mentorPath } from '@/lib/public-paths';
 import { useFocusEffect } from '@react-navigation/native';
-import { useRouter } from 'expo-router';
+import { checkSlotPayment } from '@/lib/api/tutor';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -41,6 +43,7 @@ function resolveUploadUrl(url: string | undefined | null): string | undefined {
 type EventItem = MyEventItem & { datetimeStart?: string; mentor?: { id: string; name: string; avatarUrl?: string | null }; registeredCount?: number };
 
 type BookingItem = {
+  paymentInfo?: { payment_status: string; payment_id?: string };
   id: string;
   tutor?: { id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
   mentor?: { id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
@@ -196,7 +199,7 @@ export default function MyEventsScreenWeb() {
         const rawList: any[] = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
         for (const b of rawList) {
           const id = String(b.id ?? '');
-          if (seenIds.has(id)) continue;
+          if (b.status === 'cancelled' || seenIds.has(id)) continue;
           seenIds.add(id);
           const viewerRole = (b.my_role === 'student' || b.my_role === 'tutor') ? b.my_role : (userRole === 'tutor' ? 'tutor' : 'student');
           mergedBookings.push({ ...b, videoUrl: b.videoUrl ?? b.video_url, _viewerRole: viewerRole });
@@ -212,6 +215,30 @@ export default function MyEventsScreenWeb() {
   }, [router]);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
+
+  const { sessionPayment } = useLocalSearchParams<{ sessionPayment?: string }>();
+  const [paymentMessage, setPaymentMessage] = useState('');
+  useEffect(() => {
+    if (!sessionPayment) { setPaymentMessage(''); return; }
+    setActiveTab('meetings');
+    setPaymentMessage('Проверяем оплату встречи…');
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check(id: string, attempts: number) {
+      const status = await checkSlotPayment(id).catch(() => 'pending');
+      if (!active) return;
+      if (status === 'pending' && attempts > 1) {
+        timer = setTimeout(() => check(id, attempts - 1), 2500);
+        return;
+      }
+      setPaymentMessage(status === 'success' ? 'Встреча оплачена. Запись подтверждена.'
+        : status === 'failed' ? 'Оплата не прошла. Выберите слот заново.'
+        : 'Оплата пока не подтверждена. Обновите страницу через минуту.');
+      void load();
+    }
+    void check(sessionPayment, 5);
+    return () => { active = false; clearTimeout(timer); };
+  }, [sessionPayment, load]);
 
   async function performCancelBooking(booking: BookingItem): Promise<boolean> {
     const viewerRole = booking._viewerRole ?? role;
@@ -290,7 +317,7 @@ export default function MyEventsScreenWeb() {
   }, [showRecommended]);
 
   // "Открыть видео" в шапке — ведёт на ближайшую предстоящую личную встречу, если она есть.
-  const nextBooking = upcomingBookings[0];
+  const nextBooking = upcomingBookings.find(b => b.status !== 'pending');
   const nextBookingMs = nextBooking ? getBookingMs(nextBooking) : null;
   const meetingStarted = nextBookingMs != null && nextBookingMs <= now;
 
@@ -393,7 +420,7 @@ export default function MyEventsScreenWeb() {
         {other.avatarUrl ? <Image source={{ uri: other.avatarUrl }} style={styles.mobileThumb} resizeMode="cover" /> : <View style={[styles.mobileThumb, styles.cardImagePlaceholder]} />}
         <View style={styles.mobileInfo}>
           <View>
-            <Text style={styles.mobileAuthor}>Личная встреча</Text>
+            <Text style={styles.mobileAuthor}>{bookingPaymentLabel(item) || 'Личная встреча'}</Text>
             <Text style={styles.mobileTitleText}>{other.name}</Text>
           </View>
           {dateText ? <Text style={styles.mobileDate}>{dateText}</Text> : null}
@@ -422,7 +449,7 @@ export default function MyEventsScreenWeb() {
         <View style={styles.cardBody}>
           <Text style={styles.cardTitle}>{other.name}</Text>
           <View style={styles.cardMetaRow}>
-            <Text style={styles.cardMentorName}>Личная встреча</Text>
+            <Text style={styles.cardMentorName}>{bookingPaymentLabel(item) || 'Личная встреча'}</Text>
             {dateText ? <Text style={styles.cardDateText}>{dateText}</Text> : null}
           </View>
         </View>
@@ -536,6 +563,7 @@ export default function MyEventsScreenWeb() {
           ) : null}
         </View>
 
+        {paymentMessage ? <Text accessibilityLiveRegion="polite" style={styles.emptyText}>{paymentMessage}</Text> : null}
         <View style={[styles.tabsRow, isMobile && styles.tabsRowMobile]}>
           <Pressable onPress={() => setActiveTab('events')}><Text style={[styles.tabText, isMobile && styles.tabTextMobile, activeTab === 'events' && styles.tabTextActive]}>События</Text></Pressable>
           <Pressable onPress={() => setActiveTab('meetings')}><Text style={[styles.tabText, isMobile && styles.tabTextMobile, activeTab === 'meetings' && styles.tabTextActive]}>Встречи</Text></Pressable>
@@ -634,7 +662,19 @@ export default function MyEventsScreenWeb() {
                     <Text style={styles.modalTitle}>{other.name}</Text>
                     <Pressable onPress={() => setViewingBooking(null)}><Text style={styles.modalClose}>✕</Text></Pressable>
                   </View>
-                  <Text style={styles.bookingModalMeta}>Личная встреча</Text>
+                  <Text style={styles.bookingModalMeta}>{bookingPaymentLabel(viewingBooking) || 'Личная встреча'}</Text>
+                  {viewingBooking.status === 'pending' && viewingBooking.paymentInfo?.payment_id ? (
+                    <Pressable onPress={async () => {
+                      const id = viewingBooking.paymentInfo!.payment_id!;
+                      setViewingBooking(null);
+                      const result = await checkSlotPayment(id, true).catch(() => 'pending');
+                      setPaymentMessage(result === 'success' ? 'Встреча оплачена.' :
+                        result === 'failed' ? 'Оплата не прошла.' : 'Ожидаем подтверждения оплаты.');
+                      void load();
+                    }}>
+                      <Text style={styles.modalCancelText}>Продолжить оплату</Text>
+                    </Pressable>
+                  ) : null}
                   {dateText ? <Text style={styles.bookingModalDate}>{dateText}</Text> : null}
                   <View style={styles.modalFooterRow}>
                     <Pressable

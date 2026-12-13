@@ -10,7 +10,7 @@ function load(file) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const requireMock = name => {
     if (name === '@/lib/api/profile-response') return load('lib/api/profile-response.ts');
-    if (name === '@/constants/env') return { endpoints: { tutorProfile: '/api/tutor/profile', studentProfile: '/api/student/profile' } };
+    if (name === '@/constants/env') return { endpoints: { studentBookings: '/api/student/bookings', tutorProfile: '/api/tutor/profile', studentProfile: '/api/student/profile' } };
     if (name === '@/lib/auth') return { getAuthToken: async () => 'fixture-token' };
     if (name === '@/lib/api/auth-error') return { handle401: async () => { throw new Error('Unauthorized'); } };
     if (name === '@/lib/authed-fetch') return { authedFetch: async (url, init) => { request = { url, init }; if (failure) throw failure; return response; } };
@@ -51,4 +51,27 @@ test('a successful response containing unchanged old values is rejected', async 
   response = reply({ id: 'user-id', bio: 'Old bio', avatarUrl: 'https://example.test/old.jpg' }); failure = null;
   await assert.rejects(tutor.updateTutorProfile({ bio: 'New bio' }), /не подтвердил изменения/);
   await assert.rejects(student.updateStudentProfile({ avatarUrl: 'https://example.test/new.jpg' }), /не подтвердил изменения/);
+});
+
+test('slot booking uses the nested checkout URL and works without a linked card', async () => {
+  failure = null;
+  response = reply({ status: 'pending', paymentInfo: {
+    payment_status: 'processing', payment_id: 'p1', confirmation_url: 'https://example.test/pay',
+  } });
+  assert.deepEqual(await tutor.bookTutorSlot('slot'), { status: 'redirect', id: 'p1', url: 'https://example.test/pay' });
+  assert.deepEqual(JSON.parse(request.init.body), { slotId: 'slot' });
+});
+
+test('only successful or free bookings are confirmed', async () => {
+  failure = null;
+  for (const payment_status of ['success', 'not_required']) {
+    response = reply({ paymentInfo: { payment_status } });
+    assert.equal((await tutor.bookTutorSlot('slot')).status, 'confirmed');
+  }
+  response = reply({ paymentInfo: { payment_status: 'processing' } });
+  assert.equal((await tutor.bookTutorSlot('slot')).status, 'pending');
+  response = reply({ paymentInfo: { payment_status: 'failed' } });
+  await assert.rejects(tutor.bookTutorSlot('slot'), /отклонена/);
+  response = reply({}, 409);
+  await assert.rejects(tutor.bookTutorSlot('slot'), /занят/);
 });

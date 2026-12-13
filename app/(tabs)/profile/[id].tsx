@@ -1,3 +1,4 @@
+import { TutorSlotTime } from '@/components/tutor-slot-time';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,9 +10,9 @@ import Svg, { Path } from 'react-native-svg';
 import { endpoints } from '@/constants/env';
 import { AuthError } from '@/lib/api/auth-error';
 import { getStudentProfile } from '@/lib/api/student';
-import { getTutorProfile, getTutorSlots } from '@/lib/api/tutor';
+import { getTutorProfile, getTutorSlots, type Slot } from '@/lib/api/tutor';
 import { clearAuth, extractRefreshTokenFromResponse, extractTokenFromResponse, getAuthRole, getAuthToken, getRefreshToken, getUserProfile, saveAuthToken, UserProfile } from '@/lib/auth';
-import { toDisplayDate } from '@/lib/slots-utils';
+import { slotDateTimeMs, toDisplayDate } from '@/lib/slots-utils';
 
 export default function ProfileByIdScreen() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function ProfileByIdScreen() {
   const [tutorAvatarUrl, setTutorAvatarUrl] = useState<string | null>(null);
   const [tutorHourlyRate, setTutorHourlyRate] = useState<number | null>(null);
   const [tutorShortBio, setTutorShortBio] = useState<string>('');
-  const [slots, setSlots] = useState<{ date: string; time: string }[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [isShareVisible, setShareVisible] = useState(false);
   const [isShareCopied, setShareCopied] = useState(false);
   const [isInviteVisible, setInviteVisible] = useState(false);
@@ -54,12 +55,12 @@ export default function ProfileByIdScreen() {
         .then((s) => {
           const upcoming = s.filter((x) => {
             try {
-              return new Date(`${x.date}T${x.time}:00`).getTime() > nowTs;
+              return slotDateTimeMs(x.date, x.time) > nowTs;
             } catch {
               return true;
             }
           });
-          setSlots(upcoming.map((x) => ({ date: toDisplayDate(x.date), time: x.time.slice(0, 5) })));
+          setSlots(upcoming);
         })
         .catch((e) => {
           if (e instanceof AuthError || e?.name === 'AuthError') {
@@ -490,11 +491,12 @@ export default function ProfileByIdScreen() {
         </Pressable>
       </View>
 
-      <Text style={styles.sectionTitle}>Свободные слоты</Text>
+      <Text style={styles.sectionTitle}>Расписание встреч</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.slotsRow}>
         {slots.map((slot, index) => (
           <View key={`${slot.date}-${slot.time}-${index}`} style={styles.slotCard}>
-            <Text style={styles.slotText}>{`${slot.date}\n${slot.time}`}</Text>
+            <Text style={styles.slotText}>{toDisplayDate(slot.date)}</Text>
+            <TutorSlotTime slot={slot} compact />
           </View>
         ))}
       </ScrollView>
@@ -630,7 +632,7 @@ const styles = StyleSheet.create({
   actionPrimaryText: { color: '#FAFAFA' },
   sectionTitle: { fontSize: 20, lineHeight: 28, fontFamily: 'Gramatika-Regular', color: '#181818', marginBottom: 12 },
   slotsRow: { gap: 12, paddingBottom: 16 },
-  slotCard: { width: 76, height: 64, borderWidth: 1, borderColor: '#1E1E1E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  slotCard: { minWidth: 76, minHeight: 76, paddingVertical: 6, borderWidth: 1, borderColor: '#1E1E1E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   slotText: { fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#181818', textAlign: 'center' },
   secondaryButton: { borderWidth: 1, borderColor: '#1E1E1E', paddingVertical: 14, alignItems: 'center', marginBottom: 12 },
   secondaryButtonText: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },

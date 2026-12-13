@@ -120,3 +120,18 @@ export function dayFromDate(dateStr: string): string {
   const date = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
   return DAYS[date.getDay()] ?? '';
 }
+
+export function bookingPaymentLabel(booking: { status?: string; paymentInfo?: { payment_status: string } }): string {
+  if (booking.status === 'cancelled') return 'Отменена';
+  switch (booking.paymentInfo?.payment_status) {
+    case 'success':
+    case 'paid': return 'Оплачена';
+    case 'not_required': return 'Бесплатная встреча';
+    case 'pending':
+    case 'processing': return 'Ожидает оплаты';
+    case 'refunded': return 'Возврат';
+    case 'canceled':
+    case 'failed': return 'Оплата не прошла';
+    default: return '';
+  }
+}

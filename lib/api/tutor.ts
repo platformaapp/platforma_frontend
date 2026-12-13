@@ -77,6 +77,7 @@ export interface Slot {
   time: string; // HH:mm
   price?: number;
   status: SlotStatus;
+  paymentStatus?: 'paid' | 'pending' | 'not_required';
   created_at?: string;
   updated_at?: string;
 }
@@ -558,15 +559,31 @@ export async function getStudentTutorSlots(tutorId: string): Promise<StudentSlot
   return Array.isArray(list) ? (list as StudentSlot[]) : [];
 }
 
-/**
- * GET /api/student/bookings — бронирования студента.
- * POST /api/student/bookings { slotId } — забронировать слот.
- */
-export async function bookTutorSlot(slotId: string): Promise<void> {
-  const res = await fetch(endpoints.studentBookings, {
+export async function bookTutorSlot(slotId: string) {
+  const res = await authedFetch(endpoints.studentBookings, {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ slotId }),
   });
-  await handleResponse(res);
+  const data = await res.json().catch(() => null);
+  if (res.status === 409) throw new Error('Слот уже занят. Выберите другое время.');
+  if (!res.ok) throw new Error(data?.message || 'Не удалось забронировать слот');
+  const info = data?.paymentInfo;
+  const status = info?.payment_status;
+  if (status === 'success' || status === 'not_required') return { status: 'confirmed' } as const;
+  if (['failed', 'canceled', 'cancelled'].includes(status)) throw new Error('Оплата отклонена. Попробуйте ещё раз.');
+  if (info?.confirmation_url) return { status: 'redirect', url: String(info.confirmation_url), id: info.payment_id } as const;
+  return { status: 'pending', id: info?.payment_id } as const;
+}
+
+export async function checkSlotPayment(id: string, resume = false): Promise<'success' | 'pending' | 'failed'> {
+  const res = await authedFetch(`${endpoints.studentPayments}/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error('Не удалось проверить оплату');
+  const { data } = await res.json();
+  const status = data?.status;
+  if (resume && status === 'processing' && data.confirmation_url) {
+    window.location.assign(data.confirmation_url);
+  }
+  if (status === 'success' || status === 'paid') return 'success';
+  return ['failed', 'canceled', 'refunded'].includes(status) ? 'failed' : 'pending';
 }

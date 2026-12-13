@@ -22,10 +22,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { API_BASE, endpoints } from '@/constants/env';
-import { getPaymentMethods } from '@/lib/api/student-payments';
+import { bookTutorSlot, checkSlotPayment } from '@/lib/api/tutor';
 import { getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
-import { authedFetch } from '@/lib/authed-fetch';
+import { slotDateTimeMs } from '@/lib/slots-utils';
 
 const OFERTA_URL = Platform.OS === 'web' ? '/oferta.pdf' : 'https://platformaapp.ru/oferta.pdf';
 
@@ -201,7 +201,7 @@ export default function TutorCardScreen() {
       const nowTs = Date.now();
       const filtered = apiSlots.filter((s) => {
         if (s.status !== 'free' && s.status !== 'available') return false;
-        const slotTs = new Date(`${s.date}T${s.time}:00`).getTime();
+        const slotTs = slotDateTimeMs(s.date, s.time);
         return slotTs > nowTs;
       });
       setSlots(filtered.map((s) => ({
@@ -241,65 +241,23 @@ export default function TutorCardScreen() {
     setIsBooking(true);
     setPayError('');
     try {
-      const cards = await getPaymentMethods();
-      if (!cards.length) {
-        // No card linked — send to payments screen to add one
-        setSelectedSlot(null);
-        router.push('/(tabs)/profile/payments' as any);
-        return;
-      }
-      const card = cards.find((c) => c.isDefault) ?? cards[0];
-
-      const res = await authedFetch(endpoints.studentBookings, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId: selectedSlot.id, payment_method_id: card.id }),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        if (res.status === 409) {
-          // Slot already booked by this user — treat as success
-          setSelectedSlot(null);
-          setIsPaySuccess(true);
-          return;
-        }
-        throw new Error(data?.message ?? `Ошибка бронирования (${res.status})`);
-      }
-
-      // Handle 3DS confirmation redirect
-      const confirmUrl =
-        data?.confirmation_url ?? data?.confirmationUrl ??
-        data?.redirect_url ?? data?.booking?.confirmation_url ?? null;
-      if (confirmUrl) {
-        setSelectedSlot(null);
-        if (Platform.OS === 'web') {
-          (globalThis as any).window.location.href = confirmUrl;
-          return;
-        }
-        await WebBrowser.openBrowserAsync(confirmUrl);
-        // After browser closes, check what the backend says about payment status
-        const payStatusAfter = (
-          data?.payment_status ?? data?.booking?.payment_status ?? ''
-        ).toLowerCase();
-        if (payStatusAfter === 'failed' || payStatusAfter === 'cancelled') {
-          setIsPayFailed(true);
-        } else {
-          setIsPaySuccess(true);
-        }
-        return;
-      }
-
-      // No redirect — check status from response
-      const payStatus = (
-        data?.payment_status ?? data?.booking?.payment_status ?? data?.status ?? ''
-      ).toLowerCase();
+      const result = await bookTutorSlot(selectedSlot.id);
       setSelectedSlot(null);
-      if (payStatus === 'failed' || payStatus === 'cancelled' || payStatus === 'canceled') {
-        setIsPayFailed(true);
-      } else {
+      if (result.status === 'confirmed') {
         setIsPaySuccess(true);
+        return;
       }
+      if (result.status === 'redirect') {
+        if (Platform.OS === 'web') {
+          window.location.assign(result.url);
+          return;
+        }
+        await WebBrowser.openBrowserAsync(result.url);
+      }
+      const status = result.id ? await checkSlotPayment(result.id) : 'pending';
+      if (status === 'success') setIsPaySuccess(true);
+      else if (status === 'failed') throw new Error('Оплата отклонена');
+      else Alert.alert('Платёж обрабатывается', 'Проверьте «Мои записи» перед повторной оплатой.');
     } catch (e: any) {
       const msg = e?.message ?? 'Не удалось оплатить встречу';
       setPayError(msg);
@@ -487,7 +445,7 @@ export default function TutorCardScreen() {
               onPress={handleBook}
               disabled={isBooking}
             >
-              <Text style={styles.sheetPrimaryButtonText}>{isBooking ? 'Оплата...' : 'Оплатить'}</Text>
+              <Text style={styles.sheetPrimaryButtonText}>{isBooking ? 'Оформляем…' : selectedSlot?.price === 0 ? 'Записаться' : 'Оплатить'}</Text>
             </Pressable>
             <Pressable style={styles.sheetSecondaryButton} onPress={() => { setSelectedSlot(null); setShowSlots(true); }}>
               <Text style={styles.sheetSecondaryButtonText}>Назад</Text>
@@ -506,7 +464,7 @@ export default function TutorCardScreen() {
                 <Text style={styles.bookingCardName}>{displayName || 'Наставник'}</Text>
               </View>
               <View style={styles.bookingCardBottom}>
-                <Text style={styles.bookingCardDateTime}>Чек придёт на почту</Text>
+                <Text style={styles.bookingCardDateTime}>Запись подтверждена</Text>
                 <View style={styles.bookingCardDivider} />
                 <Text style={styles.bookingCardPrice}>Возврат до 24 ч</Text>
               </View>
@@ -544,7 +502,7 @@ export default function TutorCardScreen() {
                 setIsPayFailed(false);
                 setPayError('');
                 // Re-open slot selection so user can try again
-                setShowSlots(true);
+                void handleOpenSlots();
               }}
             >
               <Text style={styles.sheetPrimaryButtonText}>Попробовать снова</Text>
