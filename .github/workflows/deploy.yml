@@ -54,6 +54,7 @@ jobs:
           node scripts/generate-public-pages.js dist
           node scripts/generate-sitemap.js dist
           python3 scripts/verify-sitemap.py dist/sitemap.xml
+          grep -Fxq 'Sitemap: https://platformaapp.ru/sitemap.xml' dist/robots.txt
 
       ###################################
       # Deploy dist folder via SCP (SSH key pair)
@@ -89,6 +90,12 @@ jobs:
           ssh -o StrictHostKeyChecking=no -i ~/.ssh/github_deploy \
               ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
               'docker exec platforma_frontend nginx -t && docker exec platforma_frontend nginx -s reload'
+
+      - name: Verify published robots.txt
+        run: |
+          curl --fail --silent --show-error --max-time 30 -A YandexBot \
+            https://platformaapp.ru/robots.txt -o "$RUNNER_TEMP/robots.txt"
+          diff -u dist/robots.txt "$RUNNER_TEMP/robots.txt"
 
       - name: Verify published sitemap is XML
         run: python3 scripts/verify-sitemap.py https://platformaapp.ru/sitemap.xml --expect-file dist/sitemap.xml
