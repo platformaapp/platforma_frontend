@@ -24,7 +24,21 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 out="$work/dist"
 export EXPO_PUBLIC_API_BASE="$site" SITE_BASE_URL="$site" EXPO_NO_TELEMETRY=1
-node_modules/.bin/expo export --platform web --max-workers 1 --output-dir "$out"
+# Run the locked Expo CLI through Node even if npm did not create .bin links.
+# Keep dependency installation and Metro cache away from the live PM2 checkout.
+(
+  export TMPDIR="$work/tmp"
+  mkdir -p "$TMPDIR"
+  cli=node_modules/expo/bin/cli
+  if [[ ! -f "$cli" ]] || ! node "$cli" --version >/dev/null 2>&1; then
+    echo 'Локальный Expo недоступен. Готовлю временную копию текущего коммита с зависимостями.'
+    mkdir "$work/source"
+    git archive HEAD | tar -x -C "$work/source"
+    cd "$work/source"
+    npm ci --include=dev --prefer-offline --no-audit --no-fund --ignore-scripts
+  fi
+  node "$cli" export --platform web --max-workers 1 --output-dir "$out"
+)
 node scripts/generate-public-pages.js "$out"
 node scripts/generate-sitemap.js "$out"
 curl -fsS --max-time 30 "$site/api/seo/sitemap.xml?check=$(date +%s)" -o "$work/api.xml"
