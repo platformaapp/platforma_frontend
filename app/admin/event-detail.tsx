@@ -52,6 +52,7 @@ async function uploadAdminCoverImage(uri: string): Promise<string> {
 }
 
 type EventDetail = EventSeoSettings & {
+  approvedAt?: string | null;
   id: string;
   title: string;
   description?: string | null;
@@ -150,6 +151,8 @@ export default function AdminEventDetailScreen() {
   const [modTags, setModTags] = useState<string[]>([]);
   const [modCoverUri, setModCoverUri] = useState<string | null>(null);
   const [modCoverUploading, setModCoverUploading] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
   const [modSaving, setModSaving] = useState(false);
   const [modError, setModError] = useState('');
   const [modSuccess, setModSuccess] = useState(false);
@@ -307,6 +310,26 @@ export default function AdminEventDetailScreen() {
     }
   };
 
+  const approveEvent = async () => {
+    if (!event || approving || event.approvedAt) return;
+    setApproving(true);
+    setApprovalError('');
+    try {
+      const token = await getAdminToken();
+      const response = await fetch(`${endpoints.adminEventsAdmin}/${event.id}/approve`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json();
+      const approvedAt = (result.data ?? result).approvedAt;
+      if (!response.ok || !approvedAt) throw new Error(result.message || 'Не удалось одобрить событие');
+      setEvent(previous => previous?.id === event.id ? { ...previous, approvedAt } : previous);
+    } catch (error) {
+      setApprovalError((error as Error).message);
+    } finally {
+      setApproving(false);
+    }
+  };
+
   if (loading) {
     return (
       <View style={[styles.centered, { paddingTop: insets.top }]}>
@@ -454,6 +477,20 @@ export default function AdminEventDetailScreen() {
         </Section>
 
         <EventSeoEditor key={event.id} id={event.id} initial={event} onSaved={seo => setEvent(previous => previous ? { ...previous, ...seo } : previous)} />
+
+        {event.type === 'standalone' && !event.isBlocked &&
+          (event.status === 'scheduled' || event.status === 'active') && (
+          <View style={styles.modSection}>
+            {event.approvedAt ? <Text style={styles.modSuccessText}>Событие одобрено</Text> : (
+              <Pressable style={styles.modSubmitBtn} onPress={approveEvent} disabled={approving || modSaving}>
+                <Text style={styles.modSubmitText}>
+                  {approving ? 'Одобряем…' : 'Одобрить событие и уведомить наставника'}
+                </Text>
+              </Pressable>
+            )}
+            {approvalError ? <Text style={styles.modError}>{approvalError}</Text> : null}
+          </View>
+        )}
 
         {/* Moderation */}
         <View style={styles.modSection}>
