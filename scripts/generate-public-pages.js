@@ -87,6 +87,7 @@ async function generatePublicPages(out = 'dist') {
     if (!article.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.slug)) throw new Error(`Article ${article.id}: missing or invalid slug`);
   }
   const articlePath = article => `/journal/${article.slug}`;
+  const byId = new Map(mentors.map(m => [m.id, m]));
   const name = mentor => mentor.fullName || mentor.full_name || mentor.name || 'Наставник';
   const navigation = `<nav aria-label="Разделы сайта">${PUBLIC_PAGES.map(page => `<a href="${page.path}">${esc(page.heading)}</a>`).join(' · ')}</nav>`;
   const manifest = [];
@@ -130,7 +131,7 @@ async function generatePublicPages(out = 'dist') {
     write(page.path, page.template, { ...page, body });
   }
   for (const a of articles) {
-    const author = a.author;
+    const author = byId.get(a.author?.id) || a.author;
     write(articlePath(a), 'journal/[slug].html', {
       title: a.seo_title || a.title, heading: a.h1 || a.title, description: plain(a.meta_description || a.excerpt || a.content) || a.title, image: a.cover_url, imageAlt: a.cover_alt,
       ogTitle: a.og_title, ogDescription: a.og_description,
@@ -140,7 +141,7 @@ async function generatePublicPages(out = 'dist') {
     });
   }
   for (const e of events) {
-    const route = eventPath(e), date = e.datetimeStart || e.datetime_start, mentor = e.mentor;
+    const route = eventPath(e), date = e.datetimeStart || e.datetime_start, mentor = byId.get(e.mentor?.id) || e.mentor;
     write(route, 'events/[id].html', {
       title: e.meta_title || e.title, heading: e.title, description: plain(e.meta_description || e.description) || e.title,
       image: e.coverUrl || e.cover_url, imageAlt: e.cover_alt,
@@ -168,6 +169,8 @@ async function generatePublicPages(out = 'dist') {
         + (m.tags?.length ? '<nav>' + m.tags.map(tag => `<a href="/explore?tag=${encodeURIComponent(tag)}">#${esc(tag)}</a>`).join(' ') + '</nav>' : ''),
     });
     alias(`/explore/${m.id}`, route);
+    const old = mentorPath({ ...m, mentorSlug: undefined });
+    if (old !== route && old !== `/explore/${m.id}`) alias(old, route);
   }
   // Private screens and unresolved route templates must never become search results.
   function protect(dir) {

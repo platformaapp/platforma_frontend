@@ -70,7 +70,8 @@ function formatEventDate(iso?: string): string {
 export default function TutorCardScreenWeb() {
   const router = useRouter();
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
-  const id = publicId(routeId);
+  const [id, setId] = useState('');
+  const [canonical, setCanonical] = useState('');
   const isMobile = useIsMobileWeb();
 
   const [displayName, setDisplayName] = useState('');
@@ -92,7 +93,10 @@ export default function TutorCardScreenWeb() {
   const [showSlotsModal, setShowSlotsModal] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    if (!routeId) return;
+    setLoadingProfile(true);
+    setId('');
+    setCanonical('');
     let active = true;
     (async () => {
       try {
@@ -100,13 +104,19 @@ export default function TutorCardScreenWeb() {
           getAuthRole().catch(() => null), getUserProfile().catch(() => null), getPublicTutorList().catch(() => []), getPublicTutors(),
         ]);
         if (!active) return;
+        const matches = (t: { id: string; mentorSlug?: string }) =>
+          t.mentorSlug === routeId || t.id === publicId(routeId);
+        const tutor = authList.find(matches) ?? publicList.find(matches);
+        if (!tutor) return;
+        const id = tutor.id;
+        setId(id);
         setIsOwnProfile(profile?.id === id);
         void viewerRole;
 
-        const tutor = authList.find((t) => t.id === id) ?? publicList.find((t) => t.id === id);
         if (tutor) {
           setDisplayName(tutor.fullName ?? '');
-          const canonicalPath = mentorPath({ id, fullName: tutor.fullName });
+          const canonicalPath = mentorPath(tutor);
+          setCanonical(canonicalPath);
           if (`/explore/${routeId}` !== canonicalPath) router.replace(canonicalPath as any);
           setDisplayRole((tutor as any).shortBio ?? (tutor as any).short_bio ?? '');
           setDisplayBio((tutor as any).bio ?? '');
@@ -162,7 +172,7 @@ export default function TutorCardScreenWeb() {
       }
     })();
     return () => { active = false; };
-  }, [id]);
+  }, [routeId]);
 
   const imageSource = avatarUrl && !avatarUrl.startsWith('blob:') ? { uri: avatarUrl } : PLACEHOLDER_AVATAR;
 
@@ -499,6 +509,18 @@ export default function TutorCardScreenWeb() {
     return <SiteShell><View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View></SiteShell>;
   }
 
+  if (!id) return (
+    <SiteShell>
+      <Head><meta name="robots" content="noindex" /></Head>
+      <View style={styles.centered}>
+        <Text>Не удалось открыть профиль наставника.</Text>
+        <Pressable onPress={() => router.replace('/explore' as any)}>
+          <Text style={styles.actionLink}>Вернуться в каталог</Text>
+        </Pressable>
+      </View>
+    </SiteShell>
+  );
+
   // Keep client navigation metadata consistent with generated public SEO HTML.
   const pageDescription = [displayRole, displayBio.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/<[^>]*>/g, '')].filter(Boolean).join('. ').replace(/\s+/g, ' ').trim();
   const headElement = displayName ? (
@@ -507,15 +529,15 @@ export default function TutorCardScreenWeb() {
       <meta name="robots" content="index,follow" />
       <script type="application/ld+json">{JSON.stringify({
         '@context': 'https://schema.org', '@type': 'Person', name: displayName,
-        description: pageDescription, url: `https://platformaapp.ru${mentorPath({ id, fullName: displayName })}`,
+        description: pageDescription, url: `https://platformaapp.ru${canonical || '/explore/' + routeId}`,
         ...(avatarUrl ? { image: avatarUrl } : {}),
       }).replace(/</g, '\\u003c')}</script>
       {pageDescription ? <meta name="description" content={pageDescription.slice(0, 160)} /> : null}
       <meta property="og:type" content="profile" />
       <meta property="og:title" content={displayName} />
       {pageDescription ? <meta property="og:description" content={pageDescription.slice(0, 160)} /> : null}
-      <link rel="canonical" href={`https://platformaapp.ru${mentorPath({ id, fullName: displayName })}`} />
-      <meta property="og:url" content={`https://platformaapp.ru${mentorPath({ id, fullName: displayName })}`} />
+      <link rel="canonical" href={`https://platformaapp.ru${canonical || '/explore/' + routeId}`} />
+      <meta property="og:url" content={`https://platformaapp.ru${canonical || '/explore/' + routeId}`} />
       {avatarUrl && !avatarUrl.startsWith('blob:') ? <meta property="og:image" content={avatarUrl} /> : null}
       <meta name="twitter:card" content={avatarUrl && !avatarUrl.startsWith('blob:') ? 'summary_large_image' : 'summary'} />
       <meta name="twitter:title" content={displayName} />
@@ -673,8 +695,7 @@ const styles = StyleSheet.create({
   priceLabel: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#000000', lineHeight: 18 },
   priceValue: { fontSize: 18, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#000', lineHeight: 18 },
 
-  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginBottom: 0,     position: 'absolute',
-    bottom: 0,     width: '100%',
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginTop: 'auto', paddingTop: 12, width: '100%',
     justifyContent: 'space-between' },
   actionLink: { fontFamily: 'Gramatika-Regular', fontWeight: 'normal', fontSize: 18, color: '#E02D2D', lineHeight: 18 },
   actionsRowContainer: { position: 'relative', height: '100%' },

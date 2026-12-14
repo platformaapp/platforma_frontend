@@ -15,6 +15,7 @@ export const ARTICLE_FORMATS = ['Обсудить', 'Посмотреть', 'П�
 export type ArticleFormat = (typeof ARTICLE_FORMATS)[number];
 
 export interface ArticleAuthor {
+  mentorSlug?: string;
   id: string;
   name: string;
   avatarUrl: string | null;
@@ -130,6 +131,7 @@ function normalizeArticle(raw: Record<string, unknown>): Article {
     galleryCaption: (raw.gallery_caption as string) ?? null,
     author: {
       id: String(author.id ?? ''),
+      mentorSlug: author.mentorSlug as string | undefined,
       name: String(author.name ?? ''),
       avatarUrl: resolveUrl(author.avatar_url as string | undefined),
       roleTitle: (author.role_title as string) ?? null,

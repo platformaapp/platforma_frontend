@@ -852,6 +852,9 @@ export default function ProfileScreenWeb() {
   }
 
   function closeSlotsModal() {
+    setOpenPickerId(null);
+    setTimePickerOpenDate(null);
+    setTimePickerDraft('');
     setSlotsModalVisible(false);
     setNewSlotDate('');
     setNewSlotTime('');
@@ -870,7 +873,7 @@ export default function ProfileScreenWeb() {
       setSlotsSaveError('Заявка на рассмотрении — слоты станут доступны после одобрения');
       return;
     }
-    const price = Number(hourlyRate);
+    const price = Number(hourlyRate.replace(/\s/g, '').replace(',', '.'));
     if (!price || price <= 0) {
       setSlotsSaveError('Укажите стоимость часа в личных данных, чтобы создавать слоты');
       return;
@@ -879,8 +882,9 @@ export default function ProfileScreenWeb() {
     try {
       const slot = await createTutorSlot({ date, time, price });
       setSlots((prev) => [...prev, slot]);
+      return true;
     } catch (e: any) {
-      setSlotsSaveError(e?.message ?? 'Не удалось создать слот — попробуйте ещё раз');
+      setSlotsSaveError(/[а-яё]/i.test(e?.message) ? e.message : 'Не удалось добавить слот. Проверьте соединение и повторите попытку.');
     }
   }
 
@@ -891,9 +895,9 @@ export default function ProfileScreenWeb() {
     setTimePickerDraft('');
   }
 
-  function confirmTimePickerSlot() {
+  async function confirmTimePickerSlot() {
     if (timePickerOpenDate && timePickerDraft) {
-      createAndAddSlot(timePickerOpenDate, timePickerDraft);
+      if (!await createAndAddSlot(timePickerOpenDate, timePickerDraft)) return;
     }
     setTimePickerOpenDate(null);
     setTimePickerDraft('');
@@ -1524,7 +1528,7 @@ export default function ProfileScreenWeb() {
               <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>{isMobile ? 'Редактировать слоты' : 'Редактировать слоты для записи'}</Text>
             </View>
 
-            <ScrollView style={[styles.slotsModalScroll, { maxHeight: modalScrollMaxHeight }]}>
+            <ScrollView style={{ flexShrink: 1 }}>
               {groupSlotsByDate(slots).map((group) => (
                 <View key={group.date} style={styles.slotDateGroup}>
                   <Text style={styles.slotDateLabel}>{formatSlotDateLabel(group.date)}</Text>
@@ -1589,32 +1593,43 @@ export default function ProfileScreenWeb() {
                   ) : null}
                 </View>
               ))}
+
+              <DateFieldWithPicker
+                label="Дата" value={newSlotDate} onChangeValue={setNewSlotDate}
+                pickerId="new-slot-date" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}
+              />
+              <TimeFieldWithPicker
+                label="Время" value={newSlotTime} onChangeValue={setNewSlotTime} referenceDate={newSlotDate}
+                pickerId="new-slot-time" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}
+              />
+              {newSlotDate && newSlotTime ? (
+                <Pressable
+                  style={styles.slotTimePickerConfirm}
+                  onPress={async () => { if (await createAndAddSlot(newSlotDate, newSlotTime)) { setNewSlotDate(''); setNewSlotTime(''); } }}
+                >
+                  <Text style={styles.slotTimePickerConfirmText}>Добавить слот</Text>
+                </Pressable>
+              ) : null}
+
             </ScrollView>
-
-            <DateFieldWithPicker
-              label="Дата" value={newSlotDate} onChangeValue={setNewSlotDate}
-              pickerId="new-slot-date" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}
-            />
-            <TimeFieldWithPicker
-              label="Время" value={newSlotTime} onChangeValue={setNewSlotTime} referenceDate={newSlotDate}
-              pickerId="new-slot-time" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}
-            />
-            {newSlotDate && newSlotTime ? (
-              <Pressable
-                style={styles.slotTimePickerConfirm}
-                onPress={() => { createAndAddSlot(newSlotDate, newSlotTime); setNewSlotDate(''); setNewSlotTime(''); }}
-              >
-                <Text style={styles.slotTimePickerConfirmText}>Добавить слот</Text>
-              </Pressable>
-            ) : null}
-
             {slotsSaveError ? <Text style={styles.errorText}>{slotsSaveError}</Text> : null}
 
             <View style={styles.modalFooterRow}>
               <Pressable onPress={closeSlotsModal}><Text style={styles.modalCancelText}>Отменить</Text></Pressable>
-              {/* Слоты уже сохранены сразу при создании — "Сохранить" здесь чисто
-                  декоративная кнопка, просто закрывает попап. */}
-              <Pressable onPress={closeSlotsModal}>
+              <Pressable onPress={async () => {
+                if (timePickerOpenDate && timePickerDraft) {
+                  if (!await createAndAddSlot(timePickerOpenDate, timePickerDraft)) return;
+                  setTimePickerDraft('');
+                }
+                if (newSlotDate || newSlotTime) {
+                  if (!newSlotDate || !newSlotTime) {
+                    setSlotsSaveError('Выберите дату и время консультации.');
+                    return;
+                  }
+                  if (!await createAndAddSlot(newSlotDate, newSlotTime)) return;
+                }
+                closeSlotsModal();
+              }}>
                 <Text style={styles.modalSaveText}>Сохранить</Text>
               </Pressable>
             </View>
@@ -1672,52 +1687,18 @@ function startOfToday(): Date {
   return d;
 }
 
-// Примерная высота попапов — используется, чтобы решить, помещается ли попап
-// снизу от поля, или его нужно открыть вверх (см. useFlipDirection ниже).
-const TIME_POPOVER_HEIGHT = 290;
-const DATE_POPOVER_HEIGHT = 390;
-
-/**
- * Меряет положение якоря относительно окна в момент открытия попапа и решает,
- * в какую сторону он поместится: вниз (по умолчанию) или вверх, если снизу
- * не хватает места, а сверху его больше. Пересчитывается при каждом открытии
- * (positions could change, e.g. after scrolling), не при каждом рендере.
- */
-function useFlipDirection(open: boolean, popoverHeight: number): [React.RefObject<any>, 'down' | 'up'] {
-  const anchorRef = useRef<any>(null);
-  const [direction, setDirection] = useState<'down' | 'up'>('down');
-  useEffect(() => {
-    if (!open) return;
-    const node = anchorRef.current;
-    if (!node || typeof node.getBoundingClientRect !== 'function') return;
-    const rect = node.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    setDirection(spaceBelow < popoverHeight && spaceAbove > spaceBelow ? 'up' : 'down');
-  }, [open, popoverHeight]);
-  return [anchorRef, direction];
-}
-
-/**
- * Закрывает попап по клику вне области якоря (поле + сам попап) — без этого
- * открытый date/timepicker можно было закрыть только повторным кликом по
- * значению или (для времени) кнопкой "Выбрать", а клик мимо ни на что не
- * влиял, попап просто оставался висеть поверх контента.
- */
-function useOutsideClick(ref: React.RefObject<any>, active: boolean, onOutside: () => void) {
-  const onOutsideRef = useRef(onOutside);
-  onOutsideRef.current = onOutside;
-  useEffect(() => {
-    if (!active) return;
-    function handlePointerDown(e: any) {
-      const node = ref.current;
-      if (node && typeof node.contains === 'function' && e.target && !node.contains(e.target)) {
-        onOutsideRef.current();
-      }
-    }
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [active, ref]);
+function PickerDialog({ children, close }: { children: React.ReactNode; close: () => void }) {
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={close}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 12 }}>
+        <Pressable accessibilityLabel="Закрыть выбор" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)' }]}
+          onPress={event => { event.stopPropagation(); close(); }} />
+        <ScrollView style={{ maxHeight: '100%', flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center' }}>
+          {children}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
 }
 
 /**
@@ -1726,7 +1707,7 @@ function useOutsideClick(ref: React.RefObject<any>, active: boolean, onOutside: 
  * попапа), плюс сразу решает "нельзя выбрать прошедшую дату": дни до
  * сегодняшнего в сетке недоступны для клика, а не просто выглядят иначе.
  */
-function DateWheelPicker({ value, onPick, openUp, onConfirm }: { value: string; onPick: (v: string) => void; openUp?: boolean; onConfirm: () => void }) {
+function DateWheelPicker({ value, onPick, onConfirm }: { value: string; onPick: (v: string) => void; onConfirm: () => void }) {
   const today = startOfToday();
   const initial = value ? new Date(`${value}T00:00:00`) : today;
   const [viewYear, setViewYear] = useState(initial.getFullYear());
@@ -1748,7 +1729,7 @@ function DateWheelPicker({ value, onPick, openUp, onConfirm }: { value: string; 
   }
 
   return (
-    <View style={[styles.dateWheelPopover, openUp ? styles.dateWheelPopoverUp : styles.dateWheelPopoverDown]}>
+    <View style={styles.dateWheelPopover}>
       <View style={styles.dateWheelHeader}>
         <Pressable onPress={() => goMonth(-1)} hitSlop={8}><Text style={styles.dateWheelNav}>‹</Text></Pressable>
         <Text style={styles.dateWheelHeaderText}>{MONTHS_NOM[viewMonth]} {viewYear}</Text>
@@ -1801,14 +1782,12 @@ function DateFieldWithPicker({ label, value, onChangeValue, pickerId, openPicker
   const display = dateObj && !isNaN(dateObj.getTime())
     ? `${String(dateObj.getDate()).padStart(2, '0')}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${dateObj.getFullYear()}`
     : '';
-  const [anchorRef, direction] = useFlipDirection(pickerOpen, DATE_POPOVER_HEIGHT);
-  useOutsideClick(anchorRef, pickerOpen, () => onOpenPicker(null));
 
   return (
     <View style={[styles.plusFieldWrap, pickerOpen && styles.plusFieldWrapElevated]}>
       <Text style={styles.plusFieldLabel}>{label}</Text>
       {expanded ? (
-        <View style={styles.pickerAnchor} ref={anchorRef}>
+        <View style={styles.pickerAnchor}>
           <Pressable style={styles.plusFieldValueRow} onPress={() => onOpenPicker(pickerOpen ? null : pickerId)}>
             <Text style={styles.plusFieldValueText}>{display || 'Выберите дату'}</Text>
           </Pressable>
@@ -1816,7 +1795,9 @@ function DateFieldWithPicker({ label, value, onChangeValue, pickerId, openPicker
               мимо), а не сразу по клику на день — иначе нельзя было
               рассмотреть выбранную дату перед подтверждением. */}
           {pickerOpen ? (
-            <DateWheelPicker value={value} onPick={onChangeValue} openUp={direction === 'up'} onConfirm={() => onOpenPicker(null)} />
+            <PickerDialog close={() => onOpenPicker(null)}>
+              <DateWheelPicker value={value} onPick={onChangeValue} onConfirm={() => onOpenPicker(null)} />
+            </PickerDialog>
           ) : null}
         </View>
       ) : (
@@ -1841,8 +1822,8 @@ const WHEEL_MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2,
  * Две прокручиваемые колонки, часы/минуты, выбранная ячейка — фирменный
  * красный, как остальные акценты сайта.
  */
-function TimeWheelPicker({ value, onPick, openUp, onConfirm, minTime }: {
-  value: string; onPick: (v: string) => void; openUp?: boolean; onConfirm: () => void;
+function TimeWheelPicker({ value, onPick, onConfirm, minTime }: {
+  value: string; onPick: (v: string) => void; onConfirm: () => void;
   minTime?: { hour: number; minute: number };
 }) {
   const [h, m] = value ? value.split(':') : ['', ''];
@@ -1858,7 +1839,7 @@ function TimeWheelPicker({ value, onPick, openUp, onConfirm, minTime }: {
     return Number(mm) < minTime.minute;
   };
   return (
-    <View style={[styles.timeWheelPopover, openUp ? styles.timeWheelPopoverUp : styles.timeWheelPopoverDown]}>
+    <View style={styles.timeWheelPopover}>
       <View style={styles.timeWheelColumnsRow}>
         <ScrollView style={styles.timeWheelColumn} showsVerticalScrollIndicator={false}>
           {WHEEL_HOURS.map((hh) => {
@@ -1894,8 +1875,6 @@ function TimeFieldWithPicker({ label, value, onChangeValue, autoActive, referenc
 }) {
   const pickerOpen = openPickerId === pickerId;
   const expanded = pickerOpen || value.length > 0;
-  const [anchorRef, direction] = useFlipDirection(pickerOpen, TIME_POPOVER_HEIGHT);
-  useOutsideClick(anchorRef, pickerOpen, () => onOpenPicker(null));
 
   // autoActive — попап должен быть открыт сразу при появлении поля (см.
   // инлайн-время-пикер для конкретной даты), а не только по клику.
@@ -1915,7 +1894,7 @@ function TimeFieldWithPicker({ label, value, onChangeValue, autoActive, referenc
     <View style={[styles.plusFieldWrap, pickerOpen && styles.plusFieldWrapElevated]}>
       {label ? <Text style={styles.plusFieldLabel}>{label}</Text> : null}
       {expanded ? (
-        <View style={styles.pickerAnchor} ref={anchorRef}>
+        <View style={styles.pickerAnchor}>
           <Pressable style={styles.plusFieldValueRow} onPress={() => onOpenPicker(pickerOpen ? null : pickerId)}>
             <Text style={styles.plusFieldValueText}>{value || 'Выберите время'}</Text>
           </Pressable>
@@ -1923,7 +1902,9 @@ function TimeFieldWithPicker({ label, value, onChangeValue, autoActive, referenc
               попап не закрывается сам по себе; закрывается кнопкой "Выбрать"
               внутри него (или кликом мимо). */}
           {pickerOpen ? (
-            <TimeWheelPicker value={value} onPick={onChangeValue} openUp={direction === 'up'} onConfirm={() => onOpenPicker(null)} minTime={minTime} />
+            <PickerDialog close={() => onOpenPicker(null)}>
+              <TimeWheelPicker value={value} onPick={onChangeValue} onConfirm={() => onOpenPicker(null)} minTime={minTime} />
+            </PickerDialog>
           ) : null}
         </View>
       ) : (
@@ -2071,7 +2052,7 @@ const styles = StyleSheet.create({
   paymentCardEdit: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
 
   // Slots modal ("Редактировать слоты для записи")
-  slotsModalCard: { maxWidth: 640 },
+  slotsModalCard: { maxWidth: 640, maxHeight: '95%' },
   slotsModalScroll: { maxHeight: 320, marginBottom: 12 },
   modalFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
   modalCancelText: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
@@ -2143,22 +2124,12 @@ const styles = StyleSheet.create({
 
   // Свой пикер времени — см. TimeWheelPicker. Красный акцент вместо синего
   // выделения нативного браузерного попапа (тот не перекрашивается).
-  // position:'absolute' — попап лежит поверх контента, а не в потоке
-  // разметки, иначе раскрытый пикер раздвигал родительскую модалку.
   timeWheelPopover: {
-    position: 'absolute', left: 0, zIndex: 30, width: 224,
+    width: 224,
     borderWidth: 1, borderColor: '#E5E5E5', backgroundColor: '#fff', padding: 8,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   timeWheelColumnsRow: { flexDirection: 'row', gap: 16 },
-  // Направление раскрытия — отдельные стили, а не top:undefined поверх
-  // timeWheelPopoverDown: в RN стиль-массивах undefined не "снимает" ранее
-  // заданное значение при флэттенинге, оба свойства применяются разом, и
-  // абсолютный блок с одновременными top И bottom схлопывается по высоте.
-  timeWheelPopoverDown: { top: 32 },
-  // Если снизу не хватает места (см. useFlipDirection) — открываем вверх:
-  // тот же попап, но растёт от нижнего края якоря вместо верхнего.
-  timeWheelPopoverUp: { bottom: 32 },
   timeWheelColumn: { width: 88, maxHeight: 224 },
   timeWheelCell: { paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
   timeWheelCellActive: { backgroundColor: '#E02D2D' },
@@ -2168,12 +2139,10 @@ const styles = StyleSheet.create({
 
   // Свой календарь — см. DateWheelPicker. Тот же приём попапа, что у времени.
   dateWheelPopover: {
-    position: 'absolute', left: 0, zIndex: 30, width: 280,
+    width: 280,
     borderWidth: 1, borderColor: '#E5E5E5', backgroundColor: '#fff', padding: 12,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
-  dateWheelPopoverDown: { top: 32 },
-  dateWheelPopoverUp: { bottom: 32 },
   dateWheelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   dateWheelNav: { fontSize: 20, lineHeight: 22, color: '#010101', paddingHorizontal: 8 },
   dateWheelHeaderText: { fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#010101' },

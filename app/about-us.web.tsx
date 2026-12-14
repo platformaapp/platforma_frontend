@@ -1,3 +1,4 @@
+import { parseInlineMarkdown } from '@/lib/markdown-inline';
 import React from 'react';
 import { Asset } from 'expo-asset';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -83,7 +84,7 @@ export default function AboutUsScreenWeb() {
           <View style={styles.mobileStack}>
             <Text style={[styles.title, styles.titleMobile]}>{heading}</Text>
             {photo}
-            <Text style={[styles.description, isMobile && styles.descriptionMobile]}>{text}</Text>
+            <Text style={[styles.description, isMobile && styles.descriptionMobile]}>{parseInlineMarkdown(text)}</Text>
             {contactsBlock}
           </View>
         ) : (
@@ -91,7 +92,7 @@ export default function AboutUsScreenWeb() {
           <View style={styles.desktopLayout}>
             <View style={styles.leftCol}>
               <Text style={styles.title}>{heading}</Text>
-              <Text style={[styles.description, isMobile && styles.descriptionMobile]}>{text}</Text>
+              <Text style={[styles.description, isMobile && styles.descriptionMobile]}>{parseInlineMarkdown(text)}</Text>
             </View>
             <View style={styles.rightCol}>
               {photo}

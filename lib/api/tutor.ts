@@ -260,17 +260,20 @@ export async function getTutorSlots(params?: {
 
 /** POST /tutor/slots — добавить слот (date, time) */
 export async function createTutorSlot(slot: SlotCreate): Promise<Slot> {
-  const res = await fetch(endpoints.tutorSlots, {
+  const res = await authedFetch(endpoints.tutorSlots, {
     method: 'POST',
     headers: await authHeaders(),
     body: JSON.stringify(slot),
   });
+  if (res.status === 403) throw new Error('Войдите как наставник и проверьте, что заявка одобрена.');
+  if (res.status === 409) throw new Error('На это время уже есть слот. Выберите другое время.');
+  if (res.status === 400) throw new Error('Проверьте стоимость и выберите дату и время в будущем.');
   return handleResponse<Slot>(res);
 }
 
 /** PUT /tutor/slots/{id} — редактировать слот */
 export async function updateTutorSlot(id: string, data: SlotUpdate): Promise<Slot> {
-  const res = await fetch(`${endpoints.tutorSlots}/${id}`, {
+  const res = await authedFetch(`${endpoints.tutorSlots}/${id}`, {
     method: 'PUT',
     headers: await authHeaders(),
     body: JSON.stringify(data),
@@ -280,7 +283,7 @@ export async function updateTutorSlot(id: string, data: SlotUpdate): Promise<Slo
 
 /** DELETE /tutor/slots/{id} — удалить слот */
 export async function deleteTutorSlot(id: string): Promise<void> {
-  const res = await fetch(`${endpoints.tutorSlots}/${id}`, {
+  const res = await authedFetch(`${endpoints.tutorSlots}/${id}`, {
     method: 'DELETE',
     headers: await authHeaders(),
   });
@@ -289,7 +292,7 @@ export async function deleteTutorSlot(id: string): Promise<void> {
 
 /** DELETE /tutor/slots — массовое удаление (slotIds) */
 export async function deleteTutorSlots(slotIds: string[]): Promise<void> {
-  const res = await fetch(endpoints.tutorSlots, {
+  const res = await authedFetch(endpoints.tutorSlots, {
     method: 'DELETE',
     headers: await authHeaders(),
     body: JSON.stringify({ slotIds }),
@@ -423,6 +426,7 @@ export async function getTutorPayouts(): Promise<Payout[]> {
 // ─── Публичные эндпоинты (для студентов) ────────────────────────────────────
 
 export interface PublicTutor {
+  mentorSlug?: string;
   id: string;
   fullName: string;
   bio?: string;
@@ -456,6 +460,7 @@ function resolveUrl(url: string | undefined | null): string | undefined {
 
 /** Публичный наставник (только имя, аватар, bio) — из /api/users/tutors */
 export interface PublicTutorBasic {
+  mentorSlug?: string;
   id: string;
   fullName: string;
   avatarUrl?: string;
@@ -482,6 +487,7 @@ export async function getPublicTutors(): Promise<PublicTutorBasic[]> {
       : [];
     return (raw as Record<string, any>[]).map((u) => ({
       id: String(u.id ?? ''),
+      mentorSlug: u.mentorSlug ?? u.mentor_slug,
       fullName: String(u.fullName ?? u.full_name ?? u.name ?? ''),
       avatarUrl: resolveUrl(u.avatarUrl ?? u.avatar_url) ?? undefined,
       bio: (u.bio ?? undefined) as string | undefined,
@@ -549,9 +555,9 @@ export interface StudentSlot {
  */
 export async function getStudentTutorSlots(tutorId: string): Promise<StudentSlot[]> {
   const url = `${endpoints.studentTutorSlotsBase}/${tutorId}/slots`;
-  const res = await fetch(url, {
-    headers: await authHeaders(),
-  });
+  const res = await authedFetch(url);
+  if (res.status === 403) throw new Error('Для записи на консультацию войдите как ученик. Если у вас только профиль наставника, зарегистрируйтесь как ученик с той же почтой.');
+  if (!res.ok) throw new Error('Не удалось загрузить расписание. Попробуйте ещё раз позже.');
   const data = await handleResponse<StudentSlot[] | Record<string, unknown>>(res);
   if (Array.isArray(data)) return data;
   const obj = data as Record<string, unknown>;
@@ -567,7 +573,9 @@ export async function bookTutorSlot(slotId: string) {
   });
   const data = await res.json().catch(() => null);
   if (res.status === 409) throw new Error('Слот уже занят. Выберите другое время.');
-  if (!res.ok) throw new Error(data?.message || 'Не удалось забронировать слот');
+  if (res.status === 403) throw new Error('Для записи на консультацию войдите как ученик.');
+  if (data?.message === 'You cannot book your own slot') throw new Error('Нельзя записаться на свою консультацию.');
+  if (!res.ok) throw new Error('Не удалось забронировать слот. Обновите расписание и попробуйте ещё раз.');
   const info = data?.paymentInfo;
   const status = info?.payment_status;
   if (status === 'success' || status === 'not_required') return { status: 'confirmed' } as const;

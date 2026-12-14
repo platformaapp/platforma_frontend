@@ -23,6 +23,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { API_BASE, endpoints } from '@/constants/env';
 import { bookTutorSlot, checkSlotPayment } from '@/lib/api/tutor';
+import { mentorPath, publicId } from '@/lib/public-paths';
 import { getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
 import { slotDateTimeMs } from '@/lib/slots-utils';
@@ -74,7 +75,9 @@ function formatSlotDate(apiDate: string): string {
 
 export default function TutorCardScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: routeId } = useLocalSearchParams<{ id: string }>();
+  const [id, setId] = useState('');
+  const [profileUrl, setProfileUrl] = useState('');
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   // On web, content is constrained to 620px; on native use actual screen width
@@ -107,10 +110,10 @@ export default function TutorCardScreen() {
 
   const [mentorEvents, setMentorEvents] = useState<MentorEvent[]>([]);
 
-  const profileUrl = `https://platformaapp.ru/explore/${id ?? ''}`;
+
 
   useEffect(() => {
-    if (!id) return;
+    if (!routeId) return;
     let active = true;
 
     const load = async () => {
@@ -123,11 +126,18 @@ export default function TutorCardScreen() {
         ]);
         if (active) {
           setIsTutor(viewerRole === 'tutor');
-          setIsOwnProfile(profile?.id === id);
+
         }
 
         // Find tutor in authenticated list first; fall back to public list (no auth needed)
-        const tutor = authList.find((t) => t.id === id) ?? publicList.find((t) => t.id === id);
+        const matches = (t: { id: string; mentorSlug?: string }) =>
+          t.mentorSlug === routeId || t.id === publicId(routeId);
+        const tutor = authList.find(matches) ?? publicList.find(matches);
+        if (!active || !tutor) return;
+        const id = tutor.id;
+        setId(id);
+        setProfileUrl('https://platformaapp.ru' + mentorPath(tutor));
+        setIsOwnProfile(profile?.id === id);
         if (active && tutor) {
           setDisplayName(tutor.fullName ?? '');
           const roleLabel = (tutor as any).shortBio ?? (tutor as any).short_bio ?? (tutor as any).roleLabel ?? (tutor as any).role_label ?? (tutor as any).specialty ?? '';
@@ -186,7 +196,7 @@ export default function TutorCardScreen() {
 
     load();
     return () => { active = false; };
-  }, [id]);
+  }, [routeId]);
 
   const imageSource = avatarUrl && !avatarUrl.startsWith('blob:') ? { uri: avatarUrl } : PLACEHOLDER_AVATAR;
 
@@ -234,7 +244,7 @@ export default function TutorCardScreen() {
     // iOS: avoid Apple's 30% commission — redirect to web
     if (Platform.OS === 'ios') {
       setSelectedSlot(null);
-      Linking.openURL(`https://platformaapp.ru/explore/${id ?? ''}`);
+      Linking.openURL(profileUrl);
       return;
     }
 

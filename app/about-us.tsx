@@ -1,3 +1,4 @@
+import { parseInlineMarkdown } from '@/lib/markdown-inline';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -38,7 +39,7 @@ export default function AboutUsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={aboutUs.photoUrl ? { uri: aboutUs.photoUrl } : DEFAULT_PHOTO} style={styles.photo} resizeMode="cover" />
         <Text style={styles.heading}>{aboutUs.heading || DEFAULT_HEADING}</Text>
-        <Text style={styles.text}>{aboutUs.text || DEFAULT_TEXT}</Text>
+        <Text style={styles.text}>{parseInlineMarkdown(aboutUs.text || DEFAULT_TEXT)}</Text>
 
         <View style={styles.contacts}>
           <Text style={styles.contactsHeading}>Свяжитесь с нами</Text>

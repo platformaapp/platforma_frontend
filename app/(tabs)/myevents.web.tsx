@@ -45,8 +45,8 @@ type EventItem = MyEventItem & { datetimeStart?: string; mentor?: { id: string; 
 type BookingItem = {
   paymentInfo?: { payment_status: string; payment_id?: string };
   id: string;
-  tutor?: { id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
-  mentor?: { id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
+  tutor?: { mentorSlug?: string; id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
+  mentor?: { mentorSlug?: string; id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
   student?: { id?: string; name?: string; fullName?: string; full_name?: string; avatarUrl?: string; avatar_url?: string };
   date?: string; time?: string; slot_date?: string; slot_time?: string;
   scheduled_at?: string; slot?: { date?: string; time?: string };
@@ -327,6 +327,7 @@ export default function MyEventsScreenWeb() {
     const fallbackId = isViewerTutor ? (b.studentId ?? b.student_id) : (b.tutorId ?? b.tutor_id);
     return {
       id: obj?.id ?? fallbackId,
+      mentorSlug: isViewerTutor ? undefined : (b.tutor ?? b.mentor)?.mentorSlug,
       name: obj?.fullName ?? obj?.full_name ?? obj?.name ?? (isViewerTutor ? 'Ученик' : 'Наставник'),
       avatarUrl: resolveUploadUrl(obj?.avatarUrl ?? obj?.avatar_url) ?? null,
       isViewerTutor,

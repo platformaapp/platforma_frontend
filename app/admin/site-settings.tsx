@@ -125,6 +125,7 @@ export default function AdminSiteSettingsScreen() {
   const [partners, setPartners] = useState<PartnerSetting[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
   const [newTopic, setNewTopic] = useState('');
+  const aboutSelection = React.useRef({ start: 0, end: 0 });
   const [aboutUs, setAboutUs] = useState<AboutUsSetting>({});
 
   useEffect(() => {
@@ -437,10 +438,24 @@ export default function AdminSiteSettingsScreen() {
               value={aboutUs.heading ?? ''}
               onChangeText={(t) => setAboutUs((a) => ({ ...a, heading: t }))}
             />
+            <Pressable accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: 10 }}
+              onPress={() => {
+                const { start, end } = aboutSelection.current;
+                const text = aboutUs.text ?? '';
+                const selected = text.slice(start, end) || 'жирный текст';
+                const bold = text.slice(Math.max(0, start - 2), start) === '**' && text.slice(end, end + 2) === '**';
+                const next = bold ? text.slice(0, start - 2) + selected + text.slice(end + 2)
+                  : text.slice(0, start) + '**' + selected + '**' + text.slice(end);
+                setAboutUs(a => ({ ...a, text: next }));
+              }}>
+              <Text style={{ fontWeight: 'bold' }}>Жирный</Text>
+            </Pressable>
+            <Text>Выделите фразу и нажмите «Жирный» или оберните её в **две звёздочки**.</Text>
             <TextInput
               style={[styles.input, styles.inputMultiline, { marginTop: 8 }]}
               placeholder="Текст"
               placeholderTextColor="#9B9B9B"
+              onSelectionChange={e => { aboutSelection.current = e.nativeEvent.selection; }}
               value={aboutUs.text ?? ''}
               onChangeText={(t) => setAboutUs((a) => ({ ...a, text: t }))}
               multiline

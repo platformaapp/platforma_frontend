@@ -43,6 +43,8 @@ test('readable public paths retain UUID identity and support old URLs', () => {
   assert.match(eventPath(event), /^\/events\/razgovor-ob-iskusstve-/);
   assert.equal(publicId(eventPath(event).split('/').pop()), event.id);
   assert.equal(publicId(event.id), event.id);
+  assert.equal(mentorPath({ ...mentor, mentorSlug: 'anna-ivanova' }), '/explore/anna-ivanova');
+  assert.equal(publicId('anna-ivanova-' + mentor.id), mentor.id);
   assert.match(mentorPath(mentor), /^\/explore\/anna-ivanova-/);
 });
 

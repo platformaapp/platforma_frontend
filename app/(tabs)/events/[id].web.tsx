@@ -61,7 +61,7 @@ type EventDetail = {
   price?: number;
   coverUrl?: string | null;
   format?: string;
-  mentor?: { id: string; name: string; avatarUrl?: string | null; bio?: string; shortBio?: string };
+  mentor?: { mentorSlug?: string; id: string; name: string; avatarUrl?: string | null; bio?: string; shortBio?: string };
   isRegistered?: boolean;
   maxParticipants?: number;
   hasPaidRegistrations?: boolean;
@@ -81,6 +81,7 @@ function normalizeEvent(raw: Record<string, unknown>): EventDetail {
   const price = typeof r.price === 'number' ? r.price : typeof r.price === 'string' ? parseFloat(r.price as string) : undefined;
   const mentorRaw = (r.mentor ?? r.teacher ?? r.tutor) as Record<string, unknown> | undefined;
   const mentor = mentorRaw ? {
+    mentorSlug: mentorRaw.mentorSlug as string | undefined,
     id: String(mentorRaw.id ?? mentorRaw.userId ?? mentorRaw.user_id ?? ''),
     name: String(mentorRaw.name ?? mentorRaw.fullName ?? mentorRaw.full_name ?? ''),
     avatarUrl: resolveUrl(mentorRaw.avatarUrl ?? mentorRaw.avatar_url ?? mentorRaw.avatar ?? mentorRaw.photo),
@@ -239,13 +240,13 @@ export default function EventDetailScreenWeb() {
         // отдаёт shortBio (короткую подпись-роль вроде "Куратор, исследователь
         // культуры") — подтягиваем её из общего публичного списка наставников
         // (там это поле есть, см. explore/[id].web.tsx — тот же приём).
-        if (normalized.mentor && !normalized.mentor.shortBio) {
+        if (normalized.mentor && (!normalized.mentor.shortBio || !normalized.mentor.mentorSlug)) {
           try {
             const [authList, publicList] = await Promise.all([getPublicTutorList(), getPublicTutors()]);
             const tutor = authList.find((t) => t.id === normalized.mentor!.id) ?? publicList.find((t) => t.id === normalized.mentor!.id);
             const shortBio = (tutor as any)?.shortBio ?? (tutor as any)?.short_bio;
-            if (active && shortBio) {
-              setEvent((prev) => prev && prev.mentor ? { ...prev, mentor: { ...prev.mentor, shortBio } } : prev);
+            if (active && tutor) {
+              setEvent((prev) => prev && prev.mentor ? { ...prev, mentor: { ...prev.mentor, shortBio: shortBio || prev.mentor.shortBio, mentorSlug: tutor.mentorSlug } } : prev);
             }
           } catch { /* блок наставника остаётся без короткой подписи */ }
         }

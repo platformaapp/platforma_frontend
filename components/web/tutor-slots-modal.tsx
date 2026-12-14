@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
+import { publicId } from '@/lib/public-paths';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { bookTutorSlot, getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
@@ -52,6 +53,8 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
     // открытие модалки после закрытия на шаге "Оплата прошла"/"не прошла"
     // покажет тот же финальный шаг, а не свежий список слотов.
     setStep('pick');
+    setError('');
+    setSlots([]);
     setSelected(null);
     setBookError('');
     setLoading(true);
@@ -62,7 +65,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
         if (!token) { onClose(); router.push('/login' as any); return; }
 
         const [authList, publicList] = await Promise.all([getPublicTutorList(), getPublicTutors()]);
-        const tutor = authList.find((t) => t.id === tutorId) ?? publicList.find((t) => t.id === tutorId);
+        const tutor = authList.find((t) => t.id === publicId(tutorId) || t.mentorSlug === tutorId) ?? publicList.find((t) => t.id === publicId(tutorId) || t.mentorSlug === tutorId);
         if (active && tutor) {
           setMentorName(tutor.fullName ?? '');
           // hourlyRate — Postgres decimal без transformer'а, бэкенд отдаёт
@@ -72,7 +75,8 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
           if (typeof rate === 'number' && !isNaN(rate) && rate > 0) setMentorPrice(`${rate.toLocaleString('ru-RU')} Р`);
         }
 
-        const apiSlots = await getStudentTutorSlots(tutorId);
+        if (!tutor) throw new Error('Профиль наставника недоступен. Вернитесь в каталог и выберите наставника.');
+        const apiSlots = await getStudentTutorSlots(tutor.id);
         const nowTs = Date.now();
         const filtered = apiSlots.filter((s) => {
           if (s.status !== 'free' && s.status !== 'available') return false;
@@ -83,7 +87,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
         });
         if (active) setSlots(filtered.map((s) => ({ id: s.id, rawDate: s.date, time: s.time.slice(0, 5), price: s.price })));
       } catch (e: any) {
-        if (active) setError(e?.message ?? 'Не удалось загрузить слоты');
+        if (active) setError(/[а-яё]/i.test(e?.message) ? e.message : 'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.');
       } finally {
         if (active) setLoading(false);
       }
@@ -128,7 +132,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
       }
       setStep(result.status === 'confirmed' ? 'success' : 'pending');
     } catch (e: any) {
-      setBookError(e?.message ?? 'Повторите попытку или попробуйте оплатить с другой карты');
+      setBookError(/[а-яё]/i.test(e?.message) ? e.message : 'Не удалось завершить запись. Проверьте статус консультации в личном кабинете.');
       setStep('failed');
     } finally {
       setIsBooking(false);
