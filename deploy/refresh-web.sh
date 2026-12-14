@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Build the same static site as CI from the checked-out frontend branch.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  --check) publish=false ;;
+  --publish) publish=true ;;
+  *) echo 'Usage: bash deploy/refresh-web.sh --check | --publish' >&2; exit 2 ;;
+esac
+
+site=https://platformaapp.ru
+container=platforma_frontend
+if "$publish"; then
+  root=$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/usr/share/nginx/html") (eq .Type "bind")}}{{.Source}}{{end}}{{end}}' "$container")
+  if [[ "$root" != /opt/*/dist || ! -f "$root/index.html" ]]; then
+    echo "Не удалось подтвердить каталог dist, который обслуживает Nginx. Публикация остановлена." >&2
+    exit 1
+  fi
+  echo "Каталог Nginx — $root"
+  docker exec "$container" nginx -t
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+out="$work/dist"
+export EXPO_PUBLIC_API_BASE="$site" SITE_BASE_URL="$site" EXPO_NO_TELEMETRY=1
+node_modules/.bin/expo export --platform web --max-workers 1 --output-dir "$out"
+node scripts/generate-public-pages.js "$out"
+node scripts/generate-sitemap.js "$out"
+curl -fsS --max-time 30 "$site/api/seo/sitemap.xml?check=$(date +%s)" -o "$work/api.xml"
+python3 scripts/verify-sitemap.py "$out/sitemap.xml" --expect-file "$work/api.xml"
+grep -oE 'https://platformaapp.ru/explore/[^<]+' "$out/sitemap.xml" || true
+if ! "$publish"; then exit 0; fi
+
+# Preserve previous assets for clients using older bundles. Do not swap the
+# bind-mounted directory itself. Publish the sitemap only after testing HTML.
+mkdir -p /opt/backups
+backup=$(mktemp -d /opt/backups/web-XXXXXXXX)
+echo "Резервная копия — $backup"
+cp -a "$root" "$backup/dist"
+chmod -R a+rX "$out"
+mv "$out/sitemap.xml" "$work/sitemap.xml"
+cp -R "$out/_expo" "$out/assets" "$root/"
+mv "$out/_expo" "$out/assets" "$work/"
+cp -R "$out/." "$root/"
+if ! docker exec "$container" nginx -t; then
+  cp -a "$backup/dist/." "$root/"
+  echo 'Nginx не принял конфигурацию. Восстановлены предыдущие файлы.' >&2
+  exit 1
+fi
+docker exec "$container" nginx -s reload
+sleep 2
+node scripts/verify-public-pages.js "$out" "$site" --mentors
+install -m 644 "$work/sitemap.xml" "$root/.sitemap.xml.new"
+mv -f "$root/.sitemap.xml.new" "$root/sitemap.xml"
+python3 scripts/verify-sitemap.py "$site/sitemap.xml" --expect-file "$work/sitemap.xml"

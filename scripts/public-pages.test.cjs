@@ -167,7 +167,7 @@ test('event SEO overrides survive static export, old URLs redirect and index fla
 
 test('mentor pages expose biography links, events and authored articles without JavaScript', async () => {
   const tmp = fixture();
-  const tutor = { ...mentor, bio: 'Читайте [мой сайт](https://example.test/mentor) и https://example.test/portfolio. [опасно](javascript:alert)', tags: ['кино'] };
+  const tutor = { ...mentor, mentorSlug: 'anna-ivanova', bio: 'Читайте [мой сайт](https://example.test/mentor) и https://example.test/portfolio. [опасно](javascript:alert)', tags: ['кино'] };
   const { server, url } = await serve((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(req.url.startsWith('/api/articles') ? { data: articles, pagination: { total: articles.length } } : req.url.startsWith('/api/events') ? { items: [event], pagination: { hasNext: false } } : [tutor]));
@@ -175,6 +175,16 @@ test('mentor pages expose biography links, events and authored articles without 
   try {
     const result = await run('scripts/generate-public-pages.js', tmp, url);
     assert.equal(result.code, 0, result.output);
+    const sitemap = await run('scripts/generate-sitemap.js', tmp, url);
+    assert.equal(sitemap.code, 0, sitemap.output);
+    const xml = fs.readFileSync(path.join(tmp, 'sitemap.xml'), 'utf8');
+    assert.ok(xml.includes('/explore/anna-ivanova</loc>'));
+    assert.ok(!xml.includes(mentor.id));
+    const nginx = fs.readFileSync(path.join(tmp, '_seo-events.conf'), 'utf8');
+    assert.ok(nginx.includes(`location ~ ^/explore/[a-z0-9-]+-${mentor.id}/?$ { return 301 /explore/anna-ivanova$is_args$args; }`));
+    for (const old of [mentorPath(mentor), '/explore/' + mentor.id]) {
+      assert.ok(nginx.includes(`location = ${old} { return 301 /explore/anna-ivanova$is_args$args; }`));
+    }
     const html = fs.readFileSync(path.join(tmp, mentorPath(tutor), 'index.html'), 'utf8');
     for (const expected of ['href="https://example.test/mentor"', 'href="https://example.test/portfolio"', `href="${eventPath(event)}"`, 'href="/journal/iskusstvo"', 'О чём пишет', '"@type":"Person"', '/explore?tag=', 'content="index,follow"']) assert.ok(html.includes(expected), expected);
     assert.ok(!html.includes('href="javascript:'));

@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /sitemap.xml
 Allow: /api/seo/sitemap.xml
 Allow: /api/uploads/
 Disallow: /api/
@@ -19,5 +20,7 @@ Disallow: /modal
 Disallow: /delete-account
 Disallow: /_sitemap
 Disallow: /_seo-manifest.json
+
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid /
 
 Sitemap: https://platformaapp.ru/sitemap.xml

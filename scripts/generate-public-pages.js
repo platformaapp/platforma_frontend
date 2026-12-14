@@ -93,7 +93,7 @@ async function generatePublicPages(out = 'dist') {
   const manifest = [];
   const redirects = [];
   const apacheRedirects = [];
-  const eventRedirects = new Map();
+  const nginxRedirects = new Map();
   const templates = new Map();
   function template(file) {
     if (!templates.has(file)) templates.set(file, fs.readFileSync(path.join(out, file), 'utf8'));
@@ -118,7 +118,7 @@ async function generatePublicPages(out = 'dist') {
     redirects.push(`${route} ${route === '/' ? '/index.html' : route + '/index.html'} 200`);
   }
   function alias(from, to) {
-    if (from.startsWith('/events/')) eventRedirects.set(from, to);
+    if (from !== to) nginxRedirects.set(from, to);
     redirects.unshift(`${from} ${to} 301`);
     apacheRedirects.push(`RewriteRule ^${from.slice(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/?$ ${to} [R=301,L]`);
   }
@@ -186,20 +186,30 @@ async function generatePublicPages(out = 'dist') {
     }
   }
   protect(out);
-  const eventRoutes = new Set(manifest.filter(page => page.path.startsWith('/events/')).map(page => page.path));
+  // Keep the existing include filename so already deployed Docker nginx servers
+  // can also redirect old /explore/name-UUID pages left behind by incremental copies.
+  const detailRoutes = new Set(manifest.filter(page => /^\/(events|explore)\//.test(page.path)).map(page => page.path));
   const nginxRoutes = [];
-  for (const route of eventRoutes) {
-    if (!/^\/events\/[a-z0-9-]+$/i.test(route)) throw new Error(`Invalid nginx event route: ${route}`);
+  for (const route of detailRoutes) {
+    if (!/^\/(events|explore)\/[a-z0-9-]+$/i.test(route)) throw new Error(`Invalid nginx route: ${route}`);
     nginxRoutes.push(`location = ${route} { try_files $uri.html =404; }`);
     nginxRoutes.push(`location = ${route}/ { return 301 ${route}$is_args$args; }`);
   }
-  for (const [from, to] of eventRedirects) {
-    if (eventRoutes.has(from)) continue;
-    if (!/^\/events\/[a-z0-9-]+$/i.test(from) || !eventRoutes.has(to)) {
-      throw new Error(`Invalid nginx event redirect: ${from} -> ${to}`);
+  for (const [from, to] of nginxRedirects) {
+    if (detailRoutes.has(from)) continue;
+    if (!/^\/(events|explore)\/[a-z0-9-]+$/i.test(from) || !detailRoutes.has(to)) {
+      throw new Error(`Invalid nginx redirect: ${from} -> ${to}`);
     }
     nginxRoutes.push(`location = ${from} { return 301 ${to}$is_args$args; }`);
     nginxRoutes.push(`location = ${from}/ { return 301 ${to}$is_args$args; }`);
+  }
+  // A mentor may have changed their name since an older sitemap was published.
+  for (const mentor of mentors) {
+    if (!mentor.mentorSlug || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(mentor.id)) continue;
+    const route = mentorPath(mentor);
+    if (!route.endsWith(mentor.id)) {
+      nginxRoutes.push(`location ~ ^/explore/[a-z0-9-]+-${mentor.id}/?$ { return 301 ${route}$is_args$args; }`);
+    }
   }
   fs.writeFileSync(path.join(out, '_seo-events.conf'), nginxRoutes.join('\n') + '\n');
   fs.writeFileSync(path.join(out, '_redirects'), '/sitemap.xml /sitemap.xml 200\n/robots.txt /robots.txt 200\n' + redirects.join('\n') + '\n/* /index.html 200\n');
