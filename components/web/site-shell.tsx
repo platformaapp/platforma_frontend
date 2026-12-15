@@ -1,5 +1,6 @@
+import { useSiteWidth } from './use-site-width';
 import React from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { CONTENT_MAX_WIDTH, MOBILE_BREAKPOINT } from './layout-constants';
 import { MobileBottomNav } from './mobile-bottom-nav';
@@ -28,7 +29,7 @@ export { CONTENT_MAX_WIDTH, MOBILE_BREAKPOINT };
  * экрана намеренно (в отличие от шапки).
  */
 export function SiteShell({ children }: { children: React.ReactNode }) {
-  const { width } = useWindowDimensions();
+  const width = useSiteWidth();
   const isMobile = width < MOBILE_BREAKPOINT;
 
   return (
@@ -46,7 +47,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 }
 
 export function useIsMobileWeb(): boolean {
-  const { width } = useWindowDimensions();
+  const width = useSiteWidth();
   return width < MOBILE_BREAKPOINT;
 }
 

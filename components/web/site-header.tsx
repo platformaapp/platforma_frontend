@@ -1,6 +1,7 @@
+import { useSiteWidth } from './use-site-width';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSiteSettings } from '@/hooks/use-site-settings';
 import { BackArrowIcon } from './back-arrow-icon';
@@ -30,7 +31,7 @@ const NAV_ITEMS = [
  */
 export function SiteHeader() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const width = useSiteWidth();
   const isMobile = width < MOBILE_BREAKPOINT;
   // Текст пунктов и иконки можно переопределить из админки (Настройки сайта);
   // порядок/маршруты — нет, это структура навигации, не контент.

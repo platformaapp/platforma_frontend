@@ -15,5 +15,5 @@ export function eventFilterPath(kind: 'tag' | 'format', value: string): string {
   return `/events?${kind}=${encodeURIComponent(kind === 'format' ? eventFormatSlug(value) || value : value)}`;
 }
 export function parseTags(value: string): string[] {
-  return [...new Set(value.split(/[,;\n]/).map(t => t.trim().replace(/^#+/, '').trim()).filter(Boolean))];
+  return [...new Set(value.split(/[,;\n]|\s+(?=#)/).map(t => t.trim().replace(/^#+/, '').trim()).filter(Boolean))];
 }

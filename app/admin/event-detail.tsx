@@ -16,7 +16,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EventSeoEditor, type EventSeoSettings } from '@/components/admin/event-seo-editor';
-import { AdminTagsInput } from '@/components/admin/tags-input';
 import { BackArrowIcon } from '@/components/web/back-arrow-icon';
 import { API_BASE, endpoints } from '@/constants/env';
 import { clearAdminToken, getAdminToken } from '@/lib/admin-auth';
@@ -148,7 +147,6 @@ export default function AdminEventDetailScreen() {
 
   const [modVisible, setModVisible] = useState(false);
   const [modFields, setModFields] = useState({ title: '', description: '', comment: '' });
-  const [modTags, setModTags] = useState<string[]>([]);
   const [modCoverUri, setModCoverUri] = useState<string | null>(null);
   const [modCoverUploading, setModCoverUploading] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -211,7 +209,6 @@ export default function AdminEventDetailScreen() {
           videoRoom: r.videoRoom ?? r.video_room ?? null,
           participants: r.participants ?? null,
         });
-        if (active) setModTags(Array.isArray(r.tags) ? r.tags : []);
       } catch {
         if (active) setError('Не удалось загрузить данные');
       } finally {
@@ -280,7 +277,6 @@ export default function AdminEventDetailScreen() {
 
       if (modFields.title.trim()) body.title = modFields.title.trim();
       if (modFields.description.trim()) body.description = modFields.description.trim();
-      body.tags = modTags;
       const adminComment = modFields.comment.trim();
       body.comment = adminComment
         ? `${TEAM_COMMENT}\n\n${adminComment}`
@@ -519,8 +515,6 @@ export default function AdminEventDetailScreen() {
                 </Pressable>
               ) : null}
 
-              <Text style={styles.modLabel}>Теги</Text>
-              <AdminTagsInput tags={modTags} onChange={setModTags} />
 
               <Text style={styles.modLabel}>Название</Text>
               <TextInput

@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-function normalizeTag(raw: string): string {
-  return raw.trim().replace(/^#+/, '').trim();
+import { parseTags } from '@/lib/event-filters';
+
+// Keep the pending text in the form too: pressing Save without Enter must include it.
+export function useEventTags(initial: string[] = []) {
+  const [tags, setTags] = useState(initial);
+  const [draft, setDraft] = useState('');
+  return {
+    input: { tags, onChange: setTags, draft, onDraft: setDraft },
+    values: Array.from(new Set([...tags, ...parseTags(draft)])),
+    reset(next: string[]) { setTags(next); setDraft(''); },
+  };
 }
 
 /**
@@ -11,12 +20,20 @@ function normalizeTag(raw: string): string {
  * "#" (см. backend utils/tags.ts) — "#" добавляется только на сайте при
  * отображении.
  */
-export function AdminTagsInput({ tags, onChange, placeholder }: { tags: string[]; onChange: (tags: string[]) => void; placeholder?: string }) {
-  const [input, setInput] = useState('');
+export function AdminTagsInput({ tags, onChange, placeholder, draft, onDraft }: {
+  tags: string[];
+  onChange: (tags: string[]) => void;
+  placeholder?: string;
+  draft?: string;
+  onDraft?: (text: string) => void;
+}) {
+  const [localInput, setLocalInput] = useState('');
+  const input = draft ?? localInput;
+  const setInput = onDraft ?? setLocalInput;
 
-  function commit() {
-    const tag = normalizeTag(input);
-    if (tag && !tags.includes(tag)) onChange([...tags, tag]);
+  function commit(text = input) {
+    const next = Array.from(new Set([...tags, ...parseTags(text)]));
+    if (next.length !== tags.length) onChange(next);
     setInput('');
   }
 
@@ -31,7 +48,7 @@ export function AdminTagsInput({ tags, onChange, placeholder }: { tags: string[]
           {tags.map((t) => (
             <View key={t} style={styles.chip}>
               <Text style={styles.chipText}>#{t}</Text>
-              <Pressable onPress={() => remove(t)}><Text style={styles.chipRemove}>✕</Text></Pressable>
+              <Pressable accessibilityLabel={`Удалить тег ${t}`} onPress={() => remove(t)}><Text style={styles.chipRemove}>✕</Text></Pressable>
             </View>
           ))}
         </View>
@@ -39,19 +56,13 @@ export function AdminTagsInput({ tags, onChange, placeholder }: { tags: string[]
       <TextInput
         style={styles.input}
         value={input}
-        onChangeText={(v) => {
-          // Запятая в наборе — коммитим тег сразу, не дожидаясь Enter
-          // (удобно при вставке списка "тег1, тег2, тег3").
-          if (v.endsWith(',')) {
-            const tag = normalizeTag(v.slice(0, -1));
-            if (tag && !tags.includes(tag)) onChange([...tags, tag]);
-            setInput('');
-            return;
-          }
-          setInput(v);
+        accessibilityLabel="Хэштеги"
+        onChangeText={v => {
+          if (/[,;\n]$/.test(v)) commit(v);
+          else setInput(v);
         }}
-        onSubmitEditing={commit}
-        onBlur={commit}
+        onSubmitEditing={() => commit()}
+        onBlur={() => commit()}
         placeholder={placeholder ?? 'Добавить тег и нажать Enter (например, искусство)'}
         placeholderTextColor="#9B9B9B"
         blurOnSubmit={false}

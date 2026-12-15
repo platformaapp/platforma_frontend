@@ -1,3 +1,4 @@
+import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { TutorSlotTime } from '@/components/tutor-slot-time';
 import { creatorEntryPath } from '@/lib/creator-entry';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,7 +11,7 @@ import { BackArrowIcon } from '@/components/web/back-arrow-icon';
 import { PlusField } from '@/components/web/plus-field';
 import { SiteFooter } from '@/components/web/site-footer';
 import { MOBILE_BREAKPOINT, SiteShell } from '@/components/web/site-shell';
-import { parseTags, EVENT_FORMATS } from '@/lib/event-filters';
+import { EVENT_FORMATS } from '@/lib/event-filters';
 import { uploadEventImage } from '@/lib/api/events';
 import { changePassword, getStudentProfile, updateStudentProfile } from '@/lib/api/student';
 import { bindPaymentMethod, deleteCurrentPaymentMethod, deletePaymentMethod, fetchStudentPaymentHistory, getPaymentMethods, MAX_CARDS, type Card, type PaymentHistoryItem } from '@/lib/api/student-payments';
@@ -39,7 +40,6 @@ const EVENT_TITLE_MAX_CHARS = 70;
 // подписи те же, а слаги — под backend EventCategory. Без выбора формата
 // created-событие никогда не попадало ни под один фильтр (category
 // оставался null навсегда — его негде было установить).
-
 
 /** Режет текст до 500 символов и до 100 слов — что наступит раньше. */
 function clampEventDescription(text: string): string {
@@ -196,7 +196,7 @@ export default function ProfileScreenWeb() {
   const [eventTime, setEventTime] = useState('');
   const [eventPrice, setEventPrice] = useState('');
   const [eventMax, setEventMax] = useState('');
-  const [eventTagsInput, setEventTagsInput] = useState('');
+  const eventTags = useEventTags();
   const [eventFormat, setEventFormat] = useState<string | null>(null);
   const [eventCoverUri, setEventCoverUri] = useState<string | null>(null);
   const [creatingEvent, setCreatingEvent] = useState(false);
@@ -915,10 +915,10 @@ export default function ProfileScreenWeb() {
       await createTutorEventFull({
         title: eventTitle, description: eventDescription,
         datetime_start: startDate.toISOString(), datetime_end: endDate.toISOString(),
-        price: eventPrice ? Number(eventPrice) : 0, max_participants: eventMax ? Number(eventMax) : 0,
-        coverUrl, tags: parseTags(eventTagsInput), category: eventFormat ?? undefined,
+        price: eventPrice ? Number(eventPrice) : 0, max_participants: eventMax.trim() ? Number(eventMax) : 30,
+        coverUrl, tags: eventTags.values, category: eventFormat ?? undefined,
       });
-      setEventTitle(''); setEventDescription(''); setEventDate(''); setEventTime(''); setEventPrice(''); setEventMax(''); setEventTagsInput(''); setEventFormat(null); setEventCoverUri(null);
+      setEventTitle(''); setEventDescription(''); setEventDate(''); setEventTime(''); setEventPrice(''); setEventMax(''); eventTags.reset([]); setEventFormat(null); setEventCoverUri(null);
       setNewEventModalVisible(false);
       setEventCreated(true);
     } catch (e: any) {
@@ -1121,7 +1121,6 @@ export default function ProfileScreenWeb() {
     </>
   );
   const tutorAvatar = avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.tutorAvatarImg} resizeMode="cover" /> : <View style={[styles.tutorAvatarImg, styles.bigAvatarPlaceholder]} />;
-
 
   return (
     <SiteShell>
@@ -1351,8 +1350,9 @@ export default function ProfileScreenWeb() {
                   );
                 })}
               </View>
-              <FieldWithPlus label="Теги" value={eventTagsInput} onChangeText={setEventTagsInput} placeholder="Например: искусство, кино, город" />
-              <Text style={styles.hint}>Впишите свои теги через запятую. Знак # добавится на странице события.</Text>
+              <Text style={{ color: '#687076', marginVertical: 8 }}>Хэштеги</Text>
+              <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
+              <Text style={styles.hint}>Разделяйте теги запятыми или начинайте каждый со знака #.</Text>
               <Text style={styles.fieldLabel}>Обложка</Text>
               <Pressable style={styles.fieldInputWrap} onPress={handlePickCover}>
                 {eventCoverUri ? <Image source={{ uri: eventCoverUri }} style={styles.avatarThumb} /> : (

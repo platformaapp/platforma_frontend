@@ -551,12 +551,12 @@ export interface StudentSlot {
 
 /**
  * GET /api/student/tutors/:tutorId/slots — свободные будущие слоты тьютора.
- * Доступен студентам. Возвращает только слоты со статусом free/available.
+ * Доступен ученикам и наставникам. Возвращает только слоты со статусом free/available.
  */
 export async function getStudentTutorSlots(tutorId: string): Promise<StudentSlot[]> {
   const url = `${endpoints.studentTutorSlotsBase}/${tutorId}/slots`;
   const res = await authedFetch(url);
-  if (res.status === 403) throw new Error('Для записи на консультацию войдите как ученик. Если у вас только профиль наставника, зарегистрируйтесь как ученик с той же почтой.');
+  if (res.status === 403) throw new Error('Расписание недоступно для этого аккаунта. Попробуйте войти снова.');
   if (!res.ok) throw new Error('Не удалось загрузить расписание. Попробуйте ещё раз позже.');
   const data = await handleResponse<StudentSlot[] | Record<string, unknown>>(res);
   if (Array.isArray(data)) return data;
@@ -573,7 +573,8 @@ export async function bookTutorSlot(slotId: string) {
   });
   const data = await res.json().catch(() => null);
   if (res.status === 409) throw new Error('Слот уже занят. Выберите другое время.');
-  if (res.status === 403) throw new Error('Для записи на консультацию войдите как ученик.');
+  if (res.status === 403) throw new Error(data?.message === 'Этот наставник ещё не прошёл верификацию'
+    ? data.message : 'Запись на консультацию недоступна для этого аккаунта.');
   if (data?.message === 'You cannot book your own slot') throw new Error('Нельзя записаться на свою консультацию.');
   if (!res.ok) throw new Error('Не удалось забронировать слот. Обновите расписание и попробуйте ещё раз.');
   const info = data?.paymentInfo;

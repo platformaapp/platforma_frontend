@@ -163,8 +163,11 @@ test('event SEO overrides survive static export, old URLs redirect and index fla
     result = await run('scripts/generate-sitemap.js', tmp, url); assert.equal(result.code, 0, result.output);
     const html = fs.readFileSync(path.join(tmp, 'events/kino-i-gorod/index.html'), 'utf8');
     const nginx = fs.readFileSync(path.join(tmp, '_seo-events.conf'), 'utf8');
-    assert.ok(nginx.includes('location = /events/kino-i-gorod { try_files $uri.html =404; }'));
-    assert.ok(nginx.includes('location = /events/old-kino { return 301 /events/kino-i-gorod$is_args$args; }'));
+    assert.ok(!nginx.includes('location = /events/kino-i-gorod '));
+    assert.ok(!nginx.includes('location = /events/old-kino '));
+    const config = fs.readFileSync(path.join(__dirname, '../deploy/nginx.conf'), 'utf8');
+    assert.ok(config.includes('proxy_pass http://platforma_backend:3000/api/seo/events/;'));
+    assert.ok(config.includes('alias /usr/share/nginx/html/events/[id].html;'));
     for (const part of ['Название для поиска', '<h1>Разговор об искусстве</h1>', 'name="description" content="Описание для поиска"', 'property="og:title" content="Для Telegram"', 'property="og:description" content="Описание для Telegram"', 'property="og:image" content="https://example.test/og.png"', 'alt="Наставник у окна"', 'Мини-био наставника', 'content="index,nofollow"', '"datePublished":"2026-11-21T10:00:00Z"', '"dateModified":"2026-11-21T11:00:00Z"', '/events?tag=', '#кино']) assert.ok(html.includes(part), part);
     const redirects = fs.readFileSync(path.join(tmp, '_redirects'), 'utf8');
     for (const old of [`/events/${event.id}`, eventPath(event), '/events/old-kino']) assert.ok(redirects.includes(`${old} /events/kino-i-gorod 301`));
@@ -202,4 +205,31 @@ test('mentor pages expose biography links, events and authored articles without 
     assert.ok(!html.includes('href="javascript:'));
     assert.ok(html.includes(`rel="canonical" href="https://example.test${mentorPath(tutor)}"`));
   } finally { server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('Nginx upgrade replaces the old events 404 once, preserving unrelated rules', () => {
+  const { execFileSync } = require('node:child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'event-routes-'));
+  const file = path.join(tmp, 'nginx.conf');
+  const script = path.join(__dirname, '../deploy/event-routes.py');
+  const patch = () => execFileSync('python3', [script, file], { encoding: 'utf8', stdio: 'pipe' });
+  try {
+    const old = `server {
+  location ^~ /events/ { return 404; }
+  location /custom { return 204; }
+}
+server {
+  listen 8080;
+  location = /article-template { default_type text/html; }
+}`;
+    fs.writeFileSync(file, old);
+    const migrated = patch();
+    assert.ok(migrated.includes('location /custom { return 204; }'));
+    assert.ok(migrated.includes('proxy_pass http://platforma_backend:3000/api/seo/events/;'));
+    assert.ok(migrated.indexOf('location = /event-template') > migrated.indexOf('listen 8080;'));
+    fs.writeFileSync(file, migrated);
+    assert.equal(patch(), migrated);
+    fs.writeFileSync(file, old.replace('return 404;', 'return 403;'));
+    assert.throws(patch);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

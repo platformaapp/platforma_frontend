@@ -1,5 +1,5 @@
-import { EVENT_FORMATS, parseTags } from '@/lib/event-filters';
-import { PlusField } from '@/components/web/plus-field';
+import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
+import { EVENT_FORMATS } from '@/lib/event-filters';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -61,7 +61,7 @@ export default function EditEventScreen() {
   const [moderationComment, setModerationComment] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [tagsInput, setTagsInput] = useState('');
+  const eventTags = useEventTags();
   const initialMetadata = useRef<{ category: string | null; tags: string[] }>({ category: null, tags: [] });
   const [description, setDescription] = useState('');
   const [date, setDate] = useState<Date | null>(null);
@@ -103,7 +103,7 @@ export default function EditEventScreen() {
         if (!active) return;
         setTitle(event.title ?? '');
         setCategory(event.category ?? null);
-        setTagsInput((event.tags ?? []).join(', '));
+        eventTags.reset(event.tags ?? []);
         initialMetadata.current = { category: event.category ?? null, tags: event.tags ?? [] };
         setDescription(event.description ?? '');
         if (event.price != null) {
@@ -175,7 +175,7 @@ export default function EditEventScreen() {
 
     const patch: EventPatchBody = {};
     if (category !== initialMetadata.current.category) patch.category = category;
-    const tags = parseTags(tagsInput);
+    const tags = eventTags.values;
     if (JSON.stringify(tags) !== JSON.stringify(initialMetadata.current.tags)) patch.tags = tags;
 
     if (!hasPaidRegistrations) {
@@ -483,7 +483,8 @@ export default function EditEventScreen() {
             </Pressable>
           ))}
         </View>
-        <PlusField label="Теги" value={tagsInput} onChangeText={setTagsInput} placeholder="Например: кино, город" />
+        <Text style={{ color: '#687076', marginVertical: 8 }}>Хэштеги</Text>
+        <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
 
         {/* ── Cover image ─────────────────────────────────────────────── */}
         <Pressable

@@ -22,3 +22,9 @@ test('links from both format labels and slugs use a supported API category', () 
   assert.equal(eventFormatSlug('Обсуждение'), undefined);
   assert.equal(eventFormatLabel('discussion'), undefined);
 });
+
+test('hashtags pasted together work independently of the meeting section', () => {
+  assert.deepEqual(parseTags('#кино #город #кино, авторский тег'), ['кино', 'город', 'авторский тег']);
+  assert.equal(eventFilterPath('format', 'Встреча'), '/events?format=meeting');
+  assert.equal(eventFilterPath('tag', 'Встреча'), '/events?tag=' + encodeURIComponent('Встреча'));
+});

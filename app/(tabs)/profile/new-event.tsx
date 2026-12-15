@@ -1,4 +1,5 @@
-import { parseTags } from '@/lib/event-filters';
+import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
+import { EVENT_FORMATS } from '@/lib/event-filters';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -53,7 +54,8 @@ export default function NewEventScreen() {
   const router = useRouter();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [tagsInput, setTagsInput] = useState('');
+  const eventTags = useEventTags();
+  const [category, setCategory] = useState<string>();
 
   // Date state
   const [date, setDate] = useState<Date | null>(null);
@@ -147,7 +149,7 @@ export default function NewEventScreen() {
       await createEvent({
         title: title.trim(),
         description: description.trim(),
-        tags: parseTags(tagsInput),
+        category, tags: eventTags.values,
         datetime_start: range.start,
         datetime_end: range.end,
         price: priceValue,
@@ -234,7 +236,17 @@ export default function NewEventScreen() {
             </Text>
           </View>
         </View>
-        <TextInput value={tagsInput} onChangeText={setTagsInput} placeholder="Теги через запятую" accessibilityLabel="Теги" style={styles.input} />
+        <Text style={{ color: '#687076', marginVertical: 8 }}>Формат</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          {EVENT_FORMATS.map(({ slug, label }) => (
+            <Pressable key={slug} accessibilityRole="button" accessibilityState={{ selected: slug === category }}
+              onPress={() => setCategory(slug === category ? undefined : slug)}>
+              <Text style={{ color: category === slug ? '#E02D2D' : '#687076', fontSize: 16 }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={{ color: "#687076", marginVertical: 8 }}>Хэштеги</Text>
+        <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
         <TextInput
           value={description}
           onChangeText={setDescription}

@@ -20,6 +20,7 @@ export { AuthError };
 // --- Типы ---
 
 export interface EventCreateBody {
+  category?: string;
   tags?: string[];
   title: string;
   description: string;

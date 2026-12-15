@@ -1,4 +1,5 @@
-import { eventFormatLabel, eventFormatSlug } from '@/lib/event-filters';
+import { EventSections } from '@/components/event-sections';
+import { eventFormatSlug } from '@/lib/event-filters';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
@@ -56,7 +57,7 @@ export default function EventsScreen() {
   const router = useRouter();
   const { tag, format } = useLocalSearchParams<{ tag?: string; format?: string }>();
   const activeTag = typeof tag === 'string' ? tag : undefined;
-  const activeFormat = eventFormatSlug(typeof format === 'string' ? format : undefined);
+  const activeFormat = activeTag ? undefined : eventFormatSlug(typeof format === 'string' ? format : undefined);
   const insets = useSafeAreaInsets();
   const [events, setEvents] = useState<EventFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,7 +169,9 @@ export default function EventsScreen() {
           <Text style={styles.aboutLink}>О сервисе</Text>
         </Pressable>
       </View>
-      {activeTag || activeFormat ? <Pressable onPress={() => router.replace('/events' as any)} style={{ paddingHorizontal: 20, marginBottom: 16 }}><Text>#{activeTag || eventFormatLabel(activeFormat)}</Text></Pressable> : null}
+      <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+        <EventSections compact tag={activeTag} format={activeFormat} />
+      </View>
       {error ? (
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>

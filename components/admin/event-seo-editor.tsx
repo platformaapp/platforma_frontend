@@ -9,10 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AdminTagsInput, useEventTags } from './tags-input';
+import { EVENT_FORMATS } from '@/lib/event-filters';
 import { endpoints } from '@/constants/env';
 import { getAdminToken } from '@/lib/admin-auth';
 
 export type EventSeoSettings = {
+  category?: string | null;
+  tags?: string[];
   slug?: string;
   meta_title?: string | null;
   meta_description?: string | null;
@@ -100,6 +104,7 @@ export function EventSeoEditor({
   initial: EventSeoSettings;
   onSaved: (settings: EventSeoSettings) => void;
 }) {
+  const eventTags = useEventTags(initial.tags);
   const [values, setValues] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -146,6 +151,8 @@ export function EventSeoEditor({
         },
         body: JSON.stringify({
           ...body,
+          tags: eventTags.values,
+          category: values.category ?? null,
           noindex: !!values.noindex,
           nofollow: !!values.nofollow,
         }),
@@ -157,9 +164,11 @@ export function EventSeoEditor({
             ? data.message.join('\n')
             : data.message || 'Не удалось сохранить SEO',
         );
+      if (!Array.isArray(data.tags)) throw new Error('Обновите сервер для сохранения раздела и хэштегов.');
+      eventTags.reset(data.tags);
       setValues(data);
       onSaved(data);
-      setMessage('SEO-настройки сохранены');
+      setMessage('Раздел, хэштеги и SEO сохранены');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -169,6 +178,23 @@ export function EventSeoEditor({
 
   return (
     <View style={styles.section}>
+      <Text style={styles.heading}>Раздел и хэштеги события</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        {EVENT_FORMATS.map(({ slug, label }) => {
+          const selected = values.category === slug;
+          return (
+            <Pressable key={slug} accessibilityRole="button" accessibilityState={{ selected }} disabled={saving}
+              style={{ borderWidth: 1, padding: 9, backgroundColor: selected ? '#181818' : '#fff' }}
+              onPress={() => setValues(prev => ({ ...prev, category: selected ? null : slug }))}>
+              <Text style={{ color: selected ? '#fff' : '#181818' }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.field}>
+        <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
+        <Text style={styles.hint}>Раздел выбирается в меню. Хэштеги связывают события по теме.</Text>
+      </View>
       <Text style={styles.heading}>SEO события</Text>
       {FIELDS.map(([key, label, hint, limit]) => (
         <View key={key} style={styles.field}>
@@ -222,7 +248,7 @@ export function EventSeoEditor({
         </View>
       ))}
       <Text style={styles.hint}>
-        Теги редактируются в форме правок события. Автор и мини-био берутся из
+        Автор и мини-био берутся из
         профиля наставника.
       </Text>
       {values.updated_at ? (
@@ -236,7 +262,7 @@ export function EventSeoEditor({
         {saving ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.buttonText}>Сохранить SEO</Text>
+          <Text style={styles.buttonText}>Сохранить настройки события</Text>
         )}
       </Pressable>
     </View>

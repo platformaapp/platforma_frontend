@@ -132,7 +132,7 @@ async function generatePublicPages(out = 'dist') {
   function write(route, file, options) {
     const canonical = options.canonical || site + route;
     const image = options.image ? new URL(options.image, site).href : undefined;
-    const ogImage = publicMediaUrl(options.ogImage || options.image, site, { articlePreview: file === 'journal/[slug].html' });
+    const ogImage = publicMediaUrl(options.ogImage || options.image, site, { articlePreview: file === 'journal/[slug].html' || file === 'events/[id].html' });
     const section = SEO_SECTIONS.find(item => item.path === route);
     let html = metadata(template(file), { ...options, canonical, image, ogImage, section });
     if (options.body !== undefined) html = fallback(html, { ...options, image, route, body: navigation + options.body });
@@ -243,13 +243,15 @@ async function generatePublicPages(out = 'dist') {
       nginxRoutes.push(`location = ${route}/ { return 301 ${route}$is_args$args; }`);
     }
   }
+  // Every event, including former slugs, must resolve against the live database.
   for (const route of detailRoutes) {
+    if (route.startsWith('/events/')) continue;
     if (!/^\/(events|explore)\/[a-z0-9-]+$/i.test(route)) throw new Error(`Invalid nginx route: ${route}`);
     nginxRoutes.push(`location = ${route} { try_files $uri.html =404; }`);
     nginxRoutes.push(`location = ${route}/ { return 301 ${route}$is_args$args; }`);
   }
   for (const [from, to] of nginxRedirects) {
-    if (detailRoutes.has(from)) continue;
+    if (from.startsWith('/events/') || detailRoutes.has(from)) continue;
     if (!/^\/(events|explore)\/[a-z0-9-]+$/i.test(from) || !detailRoutes.has(to)) {
       throw new Error(`Invalid nginx redirect: ${from} -> ${to}`);
     }

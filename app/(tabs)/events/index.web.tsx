@@ -1,11 +1,13 @@
+import { useHydrated } from '@/components/web/use-site-width';
+import { EventSections } from '@/components/event-sections';
 import { creatorEntryPath } from '@/lib/creator-entry';
 import { EVENT_GRID, EVENT_FEATURED_ASPECTS, EVENT_TRIPLE_ASPECTS } from '@/lib/event-grid-layout';
-import { eventFormatSlug, eventFormatLabel, eventFilterPath, EVENT_FORMATS } from '@/lib/event-filters';
+import { eventFormatSlug, eventFormatLabel } from '@/lib/event-filters';
 import { eventPath } from '@/lib/public-paths';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PromoBanner } from '@/components/web/promo-banner';
@@ -50,8 +52,6 @@ type EventFeedItem = { slug?: string;
   [key: string]: unknown;
 };
 
-const FORMATS = EVENT_FORMATS.map(f => f.label);
-
 /**
  * Событие хранит формат в поле category (enum EventCategory на бэкенде —
  * см. backend/src/events/entities/event.entity.ts), не format/type — фид
@@ -79,18 +79,19 @@ const ROW_GRID_COLUMNS: [string, string, string] = ['1', '3', '5'];
 export default function EventsScreenWeb() {
   const router = useRouter();
   const isMobile = useIsMobileWeb();
+  const hydrated = useHydrated();
   // ?tag=... — переход по клику на хэштег на странице события (см.
   // TagList/onTagPress там) — список событий с этим тегом.
   // Сервер применяет тег и формат до пагинации всей публичной ленты.
   const { tag: tagParam, format: formatParam } = useLocalSearchParams<{ tag?: string; format?: string }>();
   const rawFormat = typeof formatParam === 'string' ? formatParam : Array.isArray(formatParam) ? formatParam[0] : null;
-  const activeFormat = eventFormatLabel(rawFormat) || rawFormat;
+  const activeFormat = tagParam ? undefined : eventFormatLabel(rawFormat);
   const activeTag = typeof tagParam === 'string' ? tagParam : Array.isArray(tagParam) ? tagParam[0] : null;
   const [events, setEvents] = useState<EventFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
-  const [format, setFormat] = useState<string | null>(null);
+  const generation = useRef(0);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   // Вариант Б (серый по умолчанию, красный только при наведении) — тот же
@@ -170,9 +171,12 @@ export default function EventsScreenWeb() {
   }, [activeTag, activeFormat]);
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
+    setLoadingMore(false);
     try {
       setError('');
       const [{ items, hasMore: more }, registeredIds] = await Promise.all([fetchPage(1), fetchRegisteredIds()]);
+      if (generation.current !== request) return;
       const now = Date.now();
       setEvents(items.filter((item) => {
         if (registeredIds.has(item.id)) return false;
@@ -182,20 +186,23 @@ export default function EventsScreenWeb() {
       setPage(1);
       setHasMore(more);
     } catch (e: any) {
+      if (generation.current !== request) return;
       setError(e?.message ?? 'Не удалось загрузить события');
       setEvents([]);
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (generation.current === request) setLoading(false);
     }
   }, [fetchPage, fetchRegisteredIds]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
+    const request = generation.current;
     setLoadingMore(true);
     try {
       const nextPage = page + 1;
       const [{ items, hasMore: more }, registeredIds] = await Promise.all([fetchPage(nextPage), fetchRegisteredIds()]);
+      if (generation.current !== request) return;
       const now = Date.now();
       const fresh = items.filter((item) => {
         if (registeredIds.has(item.id)) return false;
@@ -211,20 +218,18 @@ export default function EventsScreenWeb() {
     } catch {
       // Оставляем hasMore как есть — пользователь может нажать "Показать ещё" снова.
     } finally {
-      setLoadingMore(false);
+      if (generation.current === request) setLoadingMore(false);
     }
   }, [loadingMore, hasMore, page, fetchPage, fetchRegisteredIds]);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
 
-  useEffect(() => { setFormat(activeFormat || null); }, [activeFormat]);
 
   const filtered = events
-    .filter((e) => !format || e.format === format)
+    .filter((e) => !activeFormat || e.format === activeFormat)
     .filter((e) => !activeTag || e.tags?.includes(activeTag));
 
   function clearTagFilter() {
-    setFormat(null);
     router.replace('/events' as any);
   }
 
@@ -322,28 +327,13 @@ export default function EventsScreenWeb() {
           ) : null}
         </View>
 
-        {(activeTag || activeFormat) && isMobile ? (
-          <Pressable style={styles.activeTagChip} onPress={clearTagFilter}>
-            <Text style={styles.activeTagChipText}>#{activeTag || activeFormat}</Text>
-          </Pressable>
-        ) : null}
-
-        {!isMobile ? (
+        {isMobile ? (
+          <View style={styles.mobileSections}>
+            <EventSections compact tag={hydrated ? activeTag : null} format={hydrated ? activeFormat : null} />
+          </View>
+        ) : (
           <View style={styles.filtersRow}>
-            <View style={styles.filtersGroup}>
-              {activeTag || activeFormat ? (
-                <Pressable onPress={clearTagFilter}>
-                  <Text style={[styles.filterPillText, styles.filterPillTextActive]}>#{activeTag || activeFormat}</Text>
-                </Pressable>
-              ) : FORMATS.map((f) => {
-                const active = f === format;
-                return (
-                  <Pressable key={f} style={styles.filterPill} onPress={() => active ? clearTagFilter() : router.push(eventFilterPath('format', f) as any)}>
-                    <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>{f}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <EventSections tag={hydrated ? activeTag : null} format={hydrated ? activeFormat : null} />
             <Pressable
               style={[styles.filterPill, styles.filterPillRight]}
               onPress={handleCreateEventPress}
@@ -353,7 +343,7 @@ export default function EventsScreenWeb() {
               <Text style={[styles.createEventPillText, createEventHovered && styles.createEventPillTextHover]}>Создать событие</Text>
             </Pressable>
           </View>
-        ) : null}
+        )}
 
         {loading ? (
           <View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View>
@@ -450,10 +440,7 @@ const styles = StyleSheet.create({
   // (.proj-mosaic), на мобильном экране просто съедает всю ширину контента.
   pageContentMobile: { paddingHorizontal: 20, paddingRight: 20 },
   titleRow: {},
-  // Активный фильтр по тегу (переход по клику на #хэштег на странице
-  // события, см. TagList/onTagPress) — чип с крестиком сбрасывает фильтр.
-  activeTagChip: { alignSelf: 'flex-start', marginTop: 12 },
-  activeTagChipText: { fontFamily: 'Gramatika-Regular', fontSize: 16, color: '#687076' },
+  mobileSections: { marginTop: 12, marginBottom: 16 },
   // Напротив заголовка — «О сервисе» тем же приёмом, что в нативном
   // приложении (app/(tabs)/events/index.tsx: titleRow + aboutLink).
   titleRowMobile: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
@@ -467,14 +454,11 @@ const styles = StyleSheet.create({
   },
   // .proj-tabs: margin-top:68, gap:46 от заголовка.
   filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 68 },
-  filtersGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 46, flexShrink: 1 },
   filterPill: { paddingVertical: 4 },
   // margin-right:13.4% — как .page-projects .proj-tabs > :last-child на
   // vladyakunin.ru/projects/: последняя пилюля не прижата к самому краю
   // контента, а слегка утоплена, вровень с более узкой второй картинкой.
   filterPillRight: { marginLeft: 'auto', marginRight: '13.4%', paddingLeft: 24 },
-  filterPillText: { fontFamily: 'Gramatika-Regular', fontSize: 30, lineHeight: 27, color: '#838383' },
-  filterPillTextActive: { color: '#010101', fontFamily: 'Gramatika-Regular', fontWeight: 'normal' },
   // Вариант Б (серый по умолчанию, красный только при наведении) — тот же
   // приём, что и у «Написать текст» на /journal (см. writeTextHovered там).
   createEventPillText: { fontFamily: 'Gramatika-Regular', fontSize: 30, lineHeight: 27, color: '#838383' },

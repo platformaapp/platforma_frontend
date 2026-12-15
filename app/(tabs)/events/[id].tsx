@@ -912,7 +912,7 @@ export default function EventDetailScreen() {
         <View style={styles.mainCardBody}>
           <Text style={styles.mainTitle}>{event.title}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginBottom: 16 }}>
-            {event.format ? <Pressable onPress={() => router.push(eventFilterPath('format', event.format!) as any)}><Text>#{event.format}</Text></Pressable> : null}
+            {event.format ? <Pressable onPress={() => router.push(eventFilterPath('format', event.format!) as any)}><Text>{event.format}</Text></Pressable> : null}
             <TagList tags={event.tags} onTagPress={t => router.push(eventFilterPath('tag', t) as any)} />
           </View>
           {event.description ? (

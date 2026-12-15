@@ -92,7 +92,7 @@ async function main(out = 'dist', base = 'https://platformaapp.ru', mode) {
   const pages = [...catalogs, ...manifest.filter(page => page.path.startsWith('/explore/'))];
   if (mode !== '--mentors') {
     pages.push(...manifest.filter(page => page.path.startsWith('/events/')));
-    pages.push(manifest.find(p => p.path.startsWith('/journal/') && !p.noindex && p.canonical === new URL(p.path, site).href));
+    if (mode !== '--events') pages.push(manifest.find(p => p.path.startsWith('/journal/') && !p.noindex && p.canonical === new URL(p.path, site).href));
   }
   for (const page of pages.filter(Boolean)) {
     const url = await verifyPage(base, page.path, fs.readFileSync(path.join(out, page.file), 'utf8'));

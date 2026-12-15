@@ -1,6 +1,7 @@
+import { useSiteWidth } from './use-site-width';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { OfferContent } from '@/app/offer';
 import { useSiteSettings } from '@/hooks/use-site-settings';
@@ -94,7 +95,7 @@ function LogoGrid({ logos }: { logos: { name: string; logo: number | string; url
 export function SiteFooter({ showPartners = false }: { showPartners?: boolean }) {
   const router = useRouter();
   const [openDoc, setOpenDoc] = useState<'none' | 'offer'>('none');
-  const { width: windowWidth } = useWindowDimensions();
+  const windowWidth = useSiteWidth();
   const isMobile = windowWidth < MOBILE_BREAKPOINT;
   const displayPartners = showPartners && !isMobile;
   const showDocsRow = !isMobile;

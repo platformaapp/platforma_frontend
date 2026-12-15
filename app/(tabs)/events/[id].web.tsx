@@ -1,6 +1,7 @@
-import { PlusField } from '@/components/web/plus-field';
+import { publicMediaUrl } from '@/lib/public-media';
+import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { RECOMMENDATION_GAP } from '@/lib/recommendation-spacing';
-import { eventFilterPath, eventFormatLabel, EVENT_FORMATS, parseTags } from '@/lib/event-filters';
+import { eventFilterPath, eventFormatLabel, EVENT_FORMATS } from '@/lib/event-filters';
 import { parseInlineMarkdown } from '@/lib/markdown-inline';
 import { publicId } from '@/lib/public-paths';
 import { eventPath, mentorPath } from '@/lib/public-paths';
@@ -193,7 +194,7 @@ export default function EventDetailScreenWeb() {
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editCategory, setEditCategory] = useState<string | null>(null);
-  const [editTagsInput, setEditTagsInput] = useState('');
+  const eventTags = useEventTags();
   const [editDescription, setEditDescription] = useState('');
   const [editDate, setEditDate] = useState<Date | null>(null);
   const [editTimeStr, setEditTimeStr] = useState('');
@@ -388,7 +389,7 @@ export default function EventDetailScreenWeb() {
     if (!event) return;
     setEditTitle(event.title ?? '');
     setEditCategory(event.category ?? null);
-    setEditTagsInput((event.tags ?? []).join(', '));
+    eventTags.reset(event.tags ?? []);
     setEditDescription(event.description ?? '');
     const dtStart = event.datetimeStart ? new Date(event.datetimeStart) : null;
     setEditDate(dtStart);
@@ -427,7 +428,7 @@ export default function EventDetailScreenWeb() {
 
     const patch: EventPatchBody = {};
     if (editCategory !== (event.category ?? null)) patch.category = editCategory;
-    const tags = parseTags(editTagsInput);
+    const tags = eventTags.values;
     if (JSON.stringify(tags) !== JSON.stringify(event.tags ?? [])) patch.tags = tags;
     if (!event.hasPaidRegistrations) {
       if (editTitle.trim()) patch.title = editTitle.trim();
@@ -498,6 +499,11 @@ export default function EventDetailScreenWeb() {
         <Text style={styles.eventFormatText}>{formatDatetime(event.datetimeStart)}</Text>
         <Text style={styles.eventFormatText}>{formatPrice(event.price)}</Text>
       </View>
+      {event.format ? (
+        <Pressable {...({ href: eventFilterPath('format', event.format), dataSet: { textLink: 'true' } } as any)}>
+          <Text style={styles.eventFormatText}>{event.format}</Text>
+        </Pressable>
+      ) : null}
       {event.tags?.length ? (
         <View style={[styles.eventMetaGroup, styles.eventTags]}>
           {event.tags.map(tag => (
@@ -569,7 +575,7 @@ export default function EventDetailScreenWeb() {
   const canonical = event?.canonical_url || (event ? `https://platformaapp.ru${eventPath(event)}` : '');
   const metaTitle = event?.meta_title || event?.title || '';
   const metaDescription = (event?.meta_description || event?.description || '').slice(0, 160);
-  const ogImage = event?.og_image || event?.coverUrl;
+  const ogImage = publicMediaUrl(event?.og_image || event?.coverUrl, API_BASE || 'https://platformaapp.ru', { articlePreview: true });
   const ogTitle = event?.og_title || metaTitle;
   const ogDescription = event?.og_description || metaDescription;
   const headElement = event ? (
@@ -872,7 +878,8 @@ export default function EventDetailScreenWeb() {
                   ))}
                 </View>
               </View>
-              <PlusField label="Теги" value={editTagsInput} onChangeText={setEditTagsInput} placeholder="Например: кино, город" labelStyle={styles.editFieldLabel} inputStyle={styles.editFieldInput} />
+              <Text style={{ color: '#687076', marginVertical: 8 }}>Хэштеги</Text>
+              <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
 
               <View style={styles.editFieldWrap}>
                 <Text style={styles.editFieldLabel}>Обложка</Text>

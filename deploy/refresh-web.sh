@@ -18,6 +18,15 @@ if "$publish"; then
   fi
   echo "Каталог Nginx — $root"
   docker exec "$container" nginx -t
+  config=$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/etc/nginx/conf.d/default.conf") (eq .Type "bind")}}{{.Source}}{{end}}{{end}}' "$container")
+  if [[ "$config" != /opt/*/nginx.conf || ! -f "$config" ]]; then
+    echo 'Не удалось определить файл конфигурации Nginx.' >&2
+    exit 1
+  fi
+  docker compose -f /opt/docker-compose.yml exec -T backend test -f /app/dist/src/seo/event-page.controller.js || {
+    echo 'Сначала обновите бэкенд для выдачи страниц событий.' >&2
+    exit 1
+  }
   if ! curl -fsS --max-time 15 "$site/api/settings/head/events" -o /dev/null; then
     echo 'Не удалось получить SEO страниц. Проверьте доступность и версию бэкенда перед публикацией.' >&2
     exit 1
@@ -55,20 +64,33 @@ if ! "$publish"; then exit 0; fi
 mkdir -p /opt/backups
 backup=$(mktemp -d /opt/backups/web-XXXXXXXX)
 echo "Резервная копия — $backup"
+cp -a "$config" "$backup/nginx.conf"
+python3 deploy/event-routes.py "$config" > "$work/nginx.conf"
 cp -a "$root" "$backup/dist"
 chmod -R a+rX "$out"
 mv "$out/sitemap.xml" "$work/sitemap.xml"
 cp -R "$out/_expo" "$out/assets" "$root/"
 mv "$out/_expo" "$out/assets" "$work/"
 cp -R "$out/." "$root/"
+# Preserve the inode of the single-file Docker bind mount.
+if ! cmp -s "$config" "$work/nginx.conf"; then
+  cat "$work/nginx.conf" > "$config"
+fi
 if ! docker exec "$container" nginx -t; then
+  cat "$backup/nginx.conf" > "$config"
   cp -a "$backup/dist/." "$root/"
   echo 'Nginx не принял конфигурацию. Восстановлены предыдущие файлы.' >&2
   exit 1
 fi
 docker exec "$container" nginx -s reload
 sleep 2
-node scripts/verify-public-pages.js "$out" "$site" --mentors
+if ! node scripts/verify-public-pages.js "$out" "$site" --events; then
+  cat "$backup/nginx.conf" > "$config"
+  cp -a "$backup/dist/." "$root/"
+  docker exec "$container" nginx -t && docker exec "$container" nginx -s reload
+  echo 'Проверка страниц не пройдена. Восстановлена предыдущая версия.' >&2
+  exit 1
+fi
 install -m 644 "$work/sitemap.xml" "$root/.sitemap.xml.new"
 mv -f "$root/.sitemap.xml.new" "$root/sitemap.xml"
 python3 scripts/verify-sitemap.py "$site/sitemap.xml" --expect-file "$work/sitemap.xml"
