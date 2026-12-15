@@ -1,3 +1,4 @@
+import type { SectionKey } from '@/lib/seo-routes';
 import { endpoints } from '@/constants/env';
 import { getAdminToken } from '@/lib/admin-auth';
 
@@ -25,7 +26,17 @@ export interface AboutUsSetting {
   text?: string;
 }
 
+export interface SectionSeo {
+  page: SectionKey;
+  title?: string;
+  description?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+}
+
 export interface SiteSettings {
+  pageSeo?: SectionSeo[];
   navItems: NavItemSetting[];
   banner: BannerSetting;
   articleBanner: BannerSetting;
@@ -49,6 +60,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       partners: Array.isArray(data?.partners) ? data.partners : [],
       topics: Array.isArray(data?.topics) ? data.topics : [],
       aboutUs: data?.aboutUs ?? {},
+      pageSeo: Array.isArray(data?.pageSeo) ? data.pageSeo : [],
     };
   } catch {
     return EMPTY_SETTINGS;
@@ -78,6 +90,6 @@ export async function getAdminSiteSettings(): Promise<SiteSettings> {
   const res = await fetch(endpoints.adminSettingsSite, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) return EMPTY_SETTINGS;
+  if (!res.ok) throw new Error('Не удалось загрузить настройки сайта');
   return res.json();
 }

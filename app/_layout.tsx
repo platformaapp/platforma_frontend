@@ -1,7 +1,9 @@
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import { Stack, usePathname } from 'expo-router';
-import { publicPage, isPrivatePath } from '@/lib/seo-routes';
+import { useSiteSettings } from '@/hooks/use-site-settings';
+import { publicMediaUrl } from '@/lib/public-media';
+import { SEO_SECTIONS, publicPage, isPrivatePath } from '@/lib/seo-routes';
 import Head from 'expo-router/head';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -136,7 +138,12 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const pathname = usePathname();
-  const seo = publicPage(pathname);
+  const defaults = publicPage(pathname);
+  const key = SEO_SECTIONS.find(section => section.path === defaults?.path)?.page;
+  const settings = useSiteSettings();
+  const custom = settings.pageSeo?.find(entry => entry.page === key);
+  const seo = defaults && { ...defaults, title: custom?.title || defaults.title, description: custom?.description || defaults.description };
+  const image = publicMediaUrl(custom?.ogImage, 'https://platformaapp.ru', { articlePreview: true });
   // Загружаем шрифты
   // ВАЖНО: React Native поддерживает только .ttf и .otf форматы
   // Если у вас .woff файлы, их нужно конвертировать в .ttf
@@ -175,8 +182,13 @@ export default function RootLayout() {
         {isPrivatePath(pathname) ? <meta name="robots" content="noindex,nofollow" /> : null}
         <meta property="og:site_name" content="p(34)" />
         <meta property="og:type" content="website" />
-        <meta property="og:title" content={seo?.title || 'p(34)'} />
-        <meta property="og:description" content={seo?.description || 'Наставники, события и журнал p(34).'} />
+        <meta property="og:title" content={custom?.ogTitle || seo?.title || 'p(34)'} />
+        <meta property="og:description" content={custom?.ogDescription || seo?.description || 'Наставники, события и журнал p(34).'} />
+        {image ? <meta property="og:image" content={image} /> : null}
+        {seo ? <meta name="twitter:title" content={custom?.ogTitle || seo.title} /> : null}
+        {seo ? <meta name="twitter:description" content={custom?.ogDescription || seo.description} /> : null}
+        {seo ? <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} /> : null}
+        {image ? <meta name="twitter:image" content={image} /> : null}
         <meta property="og:url" content={`https://platformaapp.ru${seo?.path || ''}`} />
       </Head>
       <HoverDimCalibrator />

@@ -18,6 +18,10 @@ if "$publish"; then
   fi
   echo "Каталог Nginx — $root"
   docker exec "$container" nginx -t
+  if ! curl -fsS --max-time 15 "$site/api/settings/head/events" -o /dev/null; then
+    echo 'Не удалось получить SEO страниц. Проверьте доступность и версию бэкенда перед публикацией.' >&2
+    exit 1
+  fi
 fi
 
 work=$(mktemp -d)

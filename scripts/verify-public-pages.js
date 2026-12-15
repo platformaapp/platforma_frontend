@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { SEO_SECTIONS } = require('../lib/seo-routes');
 
 function signals(html) {
   const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] || '';
@@ -41,6 +42,14 @@ async function verifyPage(base, route, expected) {
   assert.equal(response.status, 200, `${url}: expected HTTP 200 without redirects, got ${response.status}`);
   assert.match(response.headers.get('content-type') || '', /text\/html/i, `${url}: expected HTML`);
   const html = await response.text();
+  const section = SEO_SECTIONS.find(item => item.path === route);
+  if (section && expected.includes('<!--# block name="default_meta"')) {
+    assert.ok(!html.includes('<!--# include virtual="/_site-head/'), `${url}: nginx did not process SEO includes`);
+    const head = await fetch(new URL('/api/settings/head/' + section.page, base), { signal: AbortSignal.timeout(10000) });
+    assert.equal(head.status, 200, 'Update backend before publishing page metadata');
+    const tags = await head.text();
+    if (tags) expected = expected.replace(/<!--# block name="default_meta" -->[\s\S]*?<!--# endblock -->/, () => tags);
+  }
   const actual = signals(html), wanted = signals(expected);
   for (const key of ['title', 'canonical', 'og:title', 'og:description', 'og:url']) {
     assert.equal(wanted[key]?.length, 1, `${route}: generated HTML must have one ${key}`);
@@ -58,6 +67,7 @@ async function verifyPage(base, route, expected) {
     const expectedHeading = expected.match(heading)?.[0];
     assert.ok(expectedHeading && html.includes(expectedHeading), `${url}: missing generated page heading`);
   }
+  if (section) assert.deepEqual(actual['og:image'], wanted['og:image'], `${url}: incorrect preview image`);
   const cover = actual['og:image']?.[0];
   if (cover) {
     const imageUrl = new URL(cover.replace(/&amp;/g, '&'), url);
@@ -74,7 +84,7 @@ async function verifyPage(base, route, expected) {
 async function main(out = 'dist', base = 'https://platformaapp.ru', mode) {
   const { pages: manifest, site } = JSON.parse(fs.readFileSync(path.join(out, '_seo-manifest.json'), 'utf8'));
   assert.ok(Array.isArray(manifest), 'Invalid SEO manifest');
-  const catalogs = (mode === '--mentors' ? ['/explore'] : ['/explore', '/journal', '/events']).map(route => {
+  const catalogs = SEO_SECTIONS.map(({ path: route }) => {
     const page = manifest.find(entry => entry.path === route);
     assert.ok(page, `Missing catalog ${route} in SEO manifest`);
     return page;

@@ -47,3 +47,26 @@ test('published article verification follows its public cover URL and checks the
     await assert.rejects(() => verifyPage(base, '/journal/article', html), /content type does not match file signature/);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+
+test('sections must serve current settings, including when a preview has been reset', async () => {
+  const original = expected.replaceAll('/journal/article', '/events');
+  const template = original.replace('<title>Статья</title>',
+    '<!--# block name="default_meta" --><title>Статья</title><!--# endblock --><!--# include virtual="/_site-head/events" stub="default_meta" -->');
+  let tags = '<title>События</title>';
+  let delivered = original.replace('<title>Статья</title>', tags);
+  const server = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    res.end(req.url === '/api/settings/head/events' ? tags : delivered);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const check = () => verifyPage(`http://127.0.0.1:${server.address().port}`, '/events', template);
+  try {
+    await check();
+    tags = '';
+    await assert.rejects(check, /wrong title/);
+    delivered = original;
+    await check();
+    delivered = template;
+    await assert.rejects(check, /nginx did not process/);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

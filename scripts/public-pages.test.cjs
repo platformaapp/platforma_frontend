@@ -6,7 +6,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 const { eventPath, mentorPath, publicId } = require('../lib/public-paths');
-const { PUBLIC_PAGES } = require('../lib/seo-routes');
+const { PUBLIC_PAGES, SEO_SECTIONS } = require('../lib/seo-routes');
 const { collection } = require('./generate-public-pages');
 const mentor = { id: '22222222-2222-4222-8222-222222222222', name: 'Анна Иванова', bio: 'Биография наставника' };
 const event = { id: '11111111-1111-4111-8111-111111111111', title: 'Разговор об искусстве', description: 'Описание <script>alert(1)</script>', datetimeStart: '2026-12-01T12:00:00Z', mentor };
@@ -86,16 +86,28 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     assert.ok(article.includes('html[data-platforma-js] #seo-content{display:none}'));
     assert.match(article, /Полный текст статьи о городе/); assert.match(article, /"@type":"Article"/);
     assert.match(article, /<title[^>]*>Искусство — авторская статья<\/title>/);
+    const routes = fs.readFileSync(path.join(tmp, '_seo-events.conf'), 'utf8');
+    assert.ok(routes.includes('proxy_pass http://platforma_backend:3000/api/settings/head/;'));
+    assert.equal(routes.match(/ssi on;/g).length, 5);
+    for (const { page, path: route } of SEO_SECTIONS) {
+      const section = fs.readFileSync(path.join(tmp, route === '/' ? 'index.html' : route + '.html'), 'utf8');
+      assert.ok(routes.includes(`location = ${route} {`));
+      assert.ok(section.includes(`<!--# include virtual="/_site-head/${page}" stub="default_meta" -->`));
+      assert.equal(section.match(/property="og:title"/g).length, 1);
+    }
+    assert.ok(!article.includes('/_site-head/'));
+    assert.ok(!html.includes('/_site-head/'));
     // Production routing must return generated metadata, without running JS.
     const { server: published, url: publishedUrl } = await serve((req, res) => {
-      const file = path.join(tmp, req.url.replace(/^\//, '') + '.html');
+      if (req.url.startsWith('/api/settings/head/')) return res.end('');
+      const file = req.url === '/' ? path.join(tmp, 'index.html') : path.join(tmp, req.url.replace(/^\//, '') + '.html');
       if (!fs.existsSync(file)) {
         res.statusCode = 404;
         res.end();
         return;
       }
       res.setHeader('Content-Type', 'text/html');
-      res.end(fs.readFileSync(file, 'utf8'));
+      res.end(fs.readFileSync(file, 'utf8').replace(/<!--#.*?-->/g, ''));
     });
     try {
       const verified = await run('scripts/verify-public-pages.js', tmp, publishedUrl);

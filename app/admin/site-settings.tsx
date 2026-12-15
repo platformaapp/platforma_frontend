@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SectionSeoEditor } from '@/components/admin/section-seo-editor';
 import { API_BASE, endpoints } from '@/constants/env';
 import { clearAdminToken, getAdminToken } from '@/lib/admin-auth';
 import { adminGoBack } from '@/lib/admin-nav';
@@ -21,6 +22,7 @@ import { resizeImageForUpload } from '@/lib/resize-image-for-upload';
 import {
   getAdminSiteSettings,
   updateSiteSettings,
+  type SectionSeo,
   type AboutUsSetting,
   type BannerSetting,
   type NavItemSetting,
@@ -119,6 +121,7 @@ export default function AdminSiteSettingsScreen() {
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
 
+  const [pageSeo, setPageSeo] = useState<SectionSeo[]>([]);
   const [navItems, setNavItems] = useState<NavItemSetting[]>(emptyNavItems());
   const [articleBanner, setArticleBanner] = useState<BannerSetting>({});
   const [banner, setBanner] = useState<BannerSetting>({});
@@ -134,6 +137,7 @@ export default function AdminSiteSettingsScreen() {
       if (!token) { router.replace('/admin/login'); return; }
       try {
         const s = await getAdminSiteSettings();
+        setPageSeo(s.pageSeo ?? []);
         setNavItems(s.navItems.length === 5 ? s.navItems : emptyNavItems());
         setBanner(s.banner ?? {});
         setArticleBanner(s.articleBanner ?? {});
@@ -269,6 +273,8 @@ export default function AdminSiteSettingsScreen() {
         <View style={styles.centered}><Text style={styles.errorText}>{error}</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
+          <SectionSeoEditor initial={pageSeo} pickImage={() => pickImage([1200, 630])}
+            uploadImage={uploadAdminImage} isLocalUri={isLocalUri} />
           {/* Навигация */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Навигация</Text>
@@ -467,7 +473,7 @@ export default function AdminSiteSettingsScreen() {
           {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
           {saveSuccess ? <Text style={styles.successText}>Сохранено</Text> : null}
           <Pressable style={[styles.saveBtn, isSaving && styles.btnDisabled]} onPress={handleSave} disabled={isSaving}>
-            {isSaving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>Сохранить</Text>}
+            {isSaving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>Сохранить остальные настройки</Text>}
           </Pressable>
         </ScrollView>
       )}

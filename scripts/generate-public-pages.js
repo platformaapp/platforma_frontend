@@ -4,7 +4,7 @@ const { publicMediaUrl } = require('../lib/public-media');
 const fs = require('node:fs');
 const path = require('node:path');
 const { eventPath, mentorPath } = require('../lib/public-paths');
-const { PUBLIC_PAGES, isPrivatePath } = require('../lib/seo-routes');
+const { SEO_SECTIONS, PUBLIC_PAGES, isPrivatePath } = require('../lib/seo-routes');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plain = value => String(value || '').replace(/<[^>]*>/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[#*_]/g, '').trim();
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
@@ -50,13 +50,39 @@ async function collection(api, endpoint) {
   throw new Error(`${endpoint}: exceeded 1000 pages; refusing to publish an incomplete index`);
 }
 
-function metadata(html, { title, description, canonical, image, ogTitle, ogDescription, ogImage, schema, noindex, nofollow }) {
-  html = html.replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '')
+function metadata(html, { title, description, canonical, image, ogTitle, ogDescription, ogImage, schema, noindex, nofollow, section }) {
+  html = html.replace(/<!--# block name="default_meta" -->[\s\S]*?<!--# endblock --><!--# include virtual="\/_site-head\/[^"]+" stub="default_meta" -->/g, '')
+    .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '')
     .replace(/<meta\b[^>]*(?:name=["'](?:description|robots|twitter:[^"']*)["']|property=["']og:[^"']*["'])[^>]*>/gi, '')
     .replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi, '')
     .replace(/<meta\b[^>]*\bcharset\s*=[^>]*>/gi, '');
   const robots = `${noindex ? 'noindex' : 'index'},${nofollow ? 'nofollow' : 'follow'}`;
-  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(description.slice(0, 160))}"><link rel="canonical" href="${esc(canonical)}"><meta name="robots" content="${robots}"><meta property="og:site_name" content="p(34)"><meta property="og:title" content="${esc(ogTitle || title)}"><meta property="og:description" content="${esc(ogDescription || description.slice(0, 160))}"><meta property="og:url" content="${esc(canonical)}"><meta property="og:type" content="${schema?.['@type'] === 'Article' ? 'article' : schema?.['@type'] === 'Person' ? 'profile' : 'website'}"><meta name="twitter:card" content="${ogImage || image ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${esc(ogTitle || title)}"><meta name="twitter:description" content="${esc(ogDescription || description.slice(0, 160))}">${ogImage || image ? `<meta property="og:image" content="${esc(ogImage || image)}"><meta name="twitter:image" content="${esc(ogImage || image)}">` : ''}${schema ? `<script type="application/ld+json">${json({ '@context': 'https://schema.org', ...schema, url: canonical })}</script>` : ''}`;
+  const socialTitle = esc(ogTitle || title);
+  const socialDescription = esc(ogDescription || description.slice(0, 160));
+  const cover = ogImage || image;
+  const editable = [
+    `<title>${esc(title)}</title>`,
+    `<meta name="description" content="${esc(description.slice(0, 160))}">`,
+    `<meta property="og:title" content="${socialTitle}">`,
+    `<meta property="og:description" content="${socialDescription}">`,
+    `<meta name="twitter:card" content="${cover ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${socialTitle}">`,
+    `<meta name="twitter:description" content="${socialDescription}">`,
+    cover ? `<meta property="og:image" content="${esc(cover)}"><meta name="twitter:image" content="${esc(cover)}">` : '',
+  ].join('');
+  // Nginx substitutes the saved tags. An empty response or offline API uses this static block.
+  const tags = section
+    ? `<!--# block name="default_meta" -->${editable}<!--# endblock --><!--# include virtual="/_site-head/${section.page}" stub="default_meta" -->`
+    : editable;
+  const head = [
+    tags,
+    `<link rel="canonical" href="${esc(canonical)}">`,
+    `<meta name="robots" content="${robots}">`,
+    '<meta property="og:site_name" content="p(34)">',
+    `<meta property="og:url" content="${esc(canonical)}">`,
+    `<meta property="og:type" content="${schema?.['@type'] === 'Article' ? 'article' : schema?.['@type'] === 'Person' ? 'profile' : 'website'}">`,
+    schema ? `<script type="application/ld+json">${json({ '@context': 'https://schema.org', ...schema, url: canonical })}</script>` : '',
+  ].join('');
   // Keep UTF-8 and preview metadata ahead of Expo's large inline stylesheet.
   // A callback also keeps literal dollar signs in editorial text intact.
   return html.replace(/<head\b[^>]*>/i, opening => opening + '<meta charset="utf-8">' + head.replace(/<(title|meta|link|script)\b/g, '<$1 data-rh="true"'));
@@ -107,7 +133,8 @@ async function generatePublicPages(out = 'dist') {
     const canonical = options.canonical || site + route;
     const image = options.image ? new URL(options.image, site).href : undefined;
     const ogImage = publicMediaUrl(options.ogImage || options.image, site, { articlePreview: file === 'journal/[slug].html' });
-    let html = metadata(template(file), { ...options, canonical, image, ogImage });
+    const section = SEO_SECTIONS.find(item => item.path === route);
+    let html = metadata(template(file), { ...options, canonical, image, ogImage, section });
     if (options.body !== undefined) html = fallback(html, { ...options, image, route, body: navigation + options.body });
     const outputFile = route === '/' ? 'index.html' : route.slice(1) + '/index.html';
     const target = path.join(out, outputFile);
@@ -189,7 +216,33 @@ async function generatePublicPages(out = 'dist') {
   // Keep the existing include filename so already deployed Docker nginx servers
   // can also redirect old /explore/name-UUID pages left behind by incremental copies.
   const detailRoutes = new Set(manifest.filter(page => /^\/(events|explore)\//.test(page.path)).map(page => page.path));
-  const nginxRoutes = [];
+  const nginxRoutes = [`location ^~ /_site-head/ {
+    internal;
+    proxy_pass http://platforma_backend:3000/api/settings/head/;
+    proxy_set_header Accept-Encoding "";
+    proxy_set_header If-None-Match "";
+    proxy_set_header If-Modified-Since "";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 3s;
+    proxy_intercept_errors on;
+    error_page 400 401 403 404 429 500 502 503 504 = @default_meta;
+  }
+  location @default_meta { return 200 ""; }`];
+  for (const { path: route } of SEO_SECTIONS) {
+    const file = route === '/' ? '/index.html' : route + '.html';
+    nginxRoutes.push(`location = ${route} {
+      ssi on;
+      etag off;
+      if_modified_since off;
+      add_header Cache-Control "no-store";
+      try_files ${file} =404;
+    }`);
+    if (route !== '/' && route !== '/events') {
+      nginxRoutes.push(`location = ${route}/ { return 301 ${route}$is_args$args; }`);
+    }
+  }
   for (const route of detailRoutes) {
     if (!/^\/(events|explore)\/[a-z0-9-]+$/i.test(route)) throw new Error(`Invalid nginx route: ${route}`);
     nginxRoutes.push(`location = ${route} { try_files $uri.html =404; }`);
