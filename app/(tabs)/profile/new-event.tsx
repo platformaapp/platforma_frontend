@@ -1,3 +1,4 @@
+import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { EVENT_FORMATS } from '@/lib/event-filters';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -47,8 +48,6 @@ function toDatetimeRange(date: Date, timeStr: string): { start: string; end: str
   const end = new Date(start.getTime() + 60 * 60 * 1000);
   return { start: start.toISOString(), end: end.toISOString() };
 }
-
-const TITLE_LIMIT = 70;
 
 export default function NewEventScreen() {
   const router = useRouter();
@@ -222,17 +221,17 @@ export default function NewEventScreen() {
         <View style={styles.titleInputWrap}>
           <TextInput
             value={title}
-            onChangeText={(t) => t.length <= TITLE_LIMIT && setTitle(t)}
+            onChangeText={setTitle}
             style={[styles.input, styles.titleInput]}
             placeholder="Название"
             placeholderTextColor="#9B9B9B"
-            maxLength={TITLE_LIMIT}
+            maxLength={EVENT_TITLE_MAX_CHARS}
             returnKeyType="done"
             onSubmitEditing={() => Keyboard.dismiss()}
           />
           <View style={styles.titleCounter}>
-            <Text style={[styles.titleCounterText, title.length >= TITLE_LIMIT && styles.titleCounterError]}>
-              {TITLE_LIMIT - title.length}
+            <Text style={[styles.titleCounterText, title.length >= EVENT_TITLE_MAX_CHARS && styles.titleCounterError]}>
+              {Math.max(0, EVENT_TITLE_MAX_CHARS - title.length)}
             </Text>
           </View>
         </View>
@@ -250,6 +249,7 @@ export default function NewEventScreen() {
         <TextInput
           value={description}
           onChangeText={setDescription}
+          maxLength={EVENT_DESCRIPTION_MAX_CHARS}
           style={[styles.input, styles.textArea]}
           placeholder="Описание"
           placeholderTextColor="#9B9B9B"

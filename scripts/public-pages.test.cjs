@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 const { eventPath, mentorPath, publicId } = require('../lib/public-paths');
 const { PUBLIC_PAGES, SEO_SECTIONS } = require('../lib/seo-routes');
 const { collection } = require('./generate-public-pages');
-const mentor = { id: '22222222-2222-4222-8222-222222222222', name: 'Анна Иванова', bio: 'Биография наставника' };
+const mentor = { id: '22222222-2222-4222-8222-222222222222', name: 'Анна Иванова', avatarUrl: '/api/uploads/anna.jpg', bio: 'Биография наставника' };
 const event = { id: '11111111-1111-4111-8111-111111111111', title: 'Разговор об искусстве', description: 'Описание <script>alert(1)</script>', datetimeStart: '2026-12-01T12:00:00Z', mentor };
 const articles = [
   { id: 'article-1', slug: 'iskusstvo', title: 'Искусство и город', content: 'Полный текст статьи о городе', author: mentor, seo_title: 'Искусство — авторская статья', og_title: 'Превью конкретной статьи', og_description: 'Описание для мессенджера', cover_url: '/api/uploads/article-cover.jpg', updated_at: '2026-11-01T12:00:00Z' },
@@ -25,9 +25,9 @@ function fixture() {
   fs.writeFileSync(path.join(tmp, '.htaccess'), 'RewriteEngine On\n');
   return tmp;
 }
-async function run(script, out, api) {
+async function run(script, out, api, ...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, out, ...(script.endsWith('verify-public-pages.js') ? [api] : [])], { env: { ...process.env, EXPO_PUBLIC_API_BASE: api, SITE_BASE_URL: 'https://example.test' }, stdio: 'pipe' });
+    const child = spawn(process.execPath, [script, out, ...(script.endsWith('verify-public-pages.js') ? [api, ...args] : [])], { env: { ...process.env, EXPO_PUBLIC_API_BASE: api, SITE_BASE_URL: 'https://example.test' }, stdio: 'pipe' });
     let output = '';
     child.stdout.on('data', data => { output += data; }); child.stderr.on('data', data => { output += data; });
     child.on('error', reject); child.on('exit', code => resolve({ code, output }));
@@ -86,6 +86,18 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     assert.ok(article.includes('html[data-platforma-js] #seo-content{display:none}'));
     assert.match(article, /Полный текст статьи о городе/); assert.match(article, /"@type":"Article"/);
     assert.match(article, /<title[^>]*>Искусство — авторская статья<\/title>/);
+    const explore = fs.readFileSync(path.join(tmp, 'explore.html'), 'utf8');
+    assert.ok(explore.includes('<link rel="preload" as="image" href="https://example.test/api/uploads/anna.jpg">'));
+    const documentElement = { setAttribute() {}, removeAttribute() { this.visible = true; } };
+    let onError;
+    require('node:vm').runInNewContext(explore.match(/<script id="seo-boot">(.+?)<\/script>/)[1], {
+      document: { documentElement }, window: { addEventListener(_, handler) { onError = handler; } },
+    });
+    const fail = src => onError({ target: { tagName: 'SCRIPT', getAttribute: () => src } });
+    fail('https://mc.yandex.ru/metrika/tag.js');
+    assert.ok(!documentElement.visible);
+    fail('/_expo/static/js/web/entry-123.js');
+    assert.ok(documentElement.visible);
     const routes = fs.readFileSync(path.join(tmp, '_seo-events.conf'), 'utf8');
     assert.ok(routes.includes('proxy_pass http://platforma_backend:3000/api/settings/head/;'));
     assert.equal(routes.match(/ssi on;/g).length, 5);
@@ -98,12 +110,16 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
     assert.ok(!article.includes('/_site-head/'));
     assert.ok(!html.includes('/_site-head/'));
     // Production routing must return generated metadata, without running JS.
+    let liveEvents = false;
     const { server: published, url: publishedUrl } = await serve((req, res) => {
       if (req.url.startsWith('/api/settings/head/')) return res.end('');
       const file = req.url === '/' ? path.join(tmp, 'index.html') : path.join(tmp, req.url.replace(/^\//, '') + '.html');
       if (!fs.existsSync(file)) {
         res.statusCode = 404;
-        res.end();
+        if (liveEvents && req.url.startsWith('/events/')) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.end('<h1>Событие не найдено</h1>');
+        } else res.end();
         return;
       }
       res.setHeader('Content-Type', 'text/html');
@@ -114,6 +130,13 @@ test('public catalogs, articles, events and mentors have HTML and a complete can
       // A local delivery host must still serve the production canonical metadata.
       assert.equal(verified.code, 0, verified.output);
       assert.match(verified.output, /public HTML/);
+      const verifyEvents = () => run('scripts/verify-public-pages.js', tmp, publishedUrl, '--events');
+      const stale = await verifyEvents();
+      assert.notEqual(stale.code, 0);
+      assert.match(stale.output, /Nginx did not forward/);
+      liveEvents = true;
+      const live = await verifyEvents();
+      assert.equal(live.code, 0, live.output);
     } finally { published.close(); }
     const catalog = fs.readFileSync(path.join(tmp, 'journal/index.html'), 'utf8');
     assert.match(catalog, /href="\/journal\/iskusstvo"/);
@@ -224,6 +247,7 @@ server {
 }`;
     fs.writeFileSync(file, old);
     const migrated = patch();
+    assert.ok(migrated.includes('public, max-age=31536000, immutable'));
     assert.ok(migrated.includes('location /custom { return 204; }'));
     assert.ok(migrated.includes('proxy_pass http://platforma_backend:3000/api/seo/events/;'));
     assert.ok(migrated.indexOf('location = /event-template') > migrated.indexOf('listen 8080;'));

@@ -1,3 +1,4 @@
+import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { TutorSlotTime } from '@/components/tutor-slot-time';
 import { creatorEntryPath } from '@/lib/creator-entry';
@@ -30,34 +31,6 @@ import { slotDateTimeMs } from '@/lib/slots-utils';
 // из разницы) — в форме есть только "Время" (начало), длительность не
 // спрашиваем, поэтому фиксируем 60 минут по умолчанию.
 const DEFAULT_EVENT_DURATION_MINUTES = 60;
-const EVENT_DESCRIPTION_MAX_CHARS = 500;
-const EVENT_DESCRIPTION_MAX_WORDS = 100;
-// Тот же лимит, что у нативной формы создания события (new-event.tsx)
-// — на вебе он отсутствовал вовсе, название можно было вводить без границ.
-const EVENT_TITLE_MAX_CHARS = 70;
-
-// Тот же формат, что фильтр на /events (см. events/index.web.tsx FORMATS) —
-// подписи те же, а слаги — под backend EventCategory. Без выбора формата
-// created-событие никогда не попадало ни под один фильтр (category
-// оставался null навсегда — его негде было установить).
-
-/** Режет текст до 500 символов и до 100 слов — что наступит раньше. */
-function clampEventDescription(text: string): string {
-  const clipped = text.slice(0, EVENT_DESCRIPTION_MAX_CHARS);
-  const words = clipped.split(/(\s+)/);
-  let wordCount = 0;
-  let cut = clipped.length;
-  for (let i = 0; i < words.length; i++) {
-    if (words[i].trim()) {
-      wordCount++;
-      if (wordCount > EVENT_DESCRIPTION_MAX_WORDS) {
-        cut = words.slice(0, i).join('').length;
-        break;
-      }
-    }
-  }
-  return clipped.slice(0, cut);
-}
 
 /** Группирует слоты по дате (для отображения "13 мая: 14:00 15:00 20:00"), сортируя даты и время. */
 function groupSlotsByDate<T extends { date: string; time: string }>(slots: T[]): { date: string; slots: T[] }[] {
@@ -1315,18 +1288,18 @@ export default function ProfileScreenWeb() {
               <FieldWithPlus
                 label="Название"
                 value={eventTitle}
-                onChangeText={(t) => t.length <= EVENT_TITLE_MAX_CHARS && setEventTitle(t)}
+                onChangeText={setEventTitle}
                 maxLength={EVENT_TITLE_MAX_CHARS}
               />
               <Text style={styles.hint}>Ограничение: {EVENT_TITLE_MAX_CHARS} символов</Text>
               <FieldWithPlus
                 label="Описание"
                 value={eventDescription}
-                onChangeText={(t) => setEventDescription(clampEventDescription(t))}
+                onChangeText={setEventDescription}
                 multiline
                 maxLength={EVENT_DESCRIPTION_MAX_CHARS}
               />
-              <Text style={styles.hint}>Ограничение: {EVENT_DESCRIPTION_MAX_CHARS} символов или {EVENT_DESCRIPTION_MAX_WORDS} слов</Text>
+              <Text style={styles.hint}>Ограничение: {EVENT_DESCRIPTION_MAX_CHARS} символов</Text>
               <DateFieldWithPicker
                 label="Дата" value={eventDate} onChangeValue={setEventDate}
                 pickerId="new-event-date" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}

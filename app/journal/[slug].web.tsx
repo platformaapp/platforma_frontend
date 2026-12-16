@@ -14,13 +14,14 @@ import { API_BASE, endpoints } from '@/constants/env';
 import { getArticle, type Article, type RelatedArticle } from '@/lib/api/journal';
 import { parseFeedItems } from '@/lib/event-feed';
 import { parseInlineMarkdown } from '@/lib/markdown-inline';
-import { preventOrphanLastWord } from '@/lib/typography';
+import { eventFormatLabel } from '@/lib/event-filters';
+import { formatEventTitle, preventOrphanLastWord } from '@/lib/typography';
 
 // "Окей, что ещё" — ближайшие события той же категории, что у события,
 // привязанного к статье (article.event.category) — только когда оно есть;
 // без привязанного события показывать "из той же категории" не из чего,
 // блок просто не рендерится (см. categoryEvents/relatedBlock).
-type UpcomingCategoryEvent = { slug?: string; id: string; title: string; coverUrl: string | null; datetimeStart: string | null };
+type UpcomingCategoryEvent = { format: string; slug?: string; id: string; title: string; coverUrl: string | null; datetimeStart: string | null };
 const UPCOMING_EVENTS_LIMIT = 3;
 
 function resolveEventCoverUrl(url: unknown): string | null {
@@ -219,6 +220,7 @@ export default function ArticleScreenWeb() {
             id: String(r.id ?? ''),
             slug: typeof r.slug === 'string' ? r.slug : undefined,
             title: String(r.title ?? ''),
+            format: eventFormatLabel(linkedEvent.category) ?? 'Событие',
             coverUrl: resolveEventCoverUrl(r.coverUrl ?? r.cover_url),
             datetimeStart: (r.datetimeStart ?? r.datetime_start ?? r.startAt ?? r.start_at) as string | undefined ?? null,
           }))
@@ -427,7 +429,10 @@ export default function ArticleScreenWeb() {
         <Pressable key={item.id} style={styles.mobileRow} {...({ href: eventPath(item) } as any)} {...({ dataSet: { card: 'app/journal/[slug].web.tsx:renderUpcomingEventCard' } } as any)}>
           {item.coverUrl ? <Image source={{ uri: item.coverUrl }} style={styles.mobileThumb} resizeMode="cover" /> : <View style={styles.mobileThumb} />}
           <View style={styles.mobileInfo}>
-            <Text style={[styles.mobileTitleText, styles.mobileTitleTextNoLabel]}>{preventOrphanLastWord(item.title)}</Text>
+            <View>
+              <Text style={styles.mobileAuthor}>{item.format}</Text>
+              <Text style={styles.mobileTitleText}>{formatEventTitle(item.title)}</Text>
+            </View>
             {dateText ? <Text style={styles.mobileDate}>{dateText}</Text> : null}
           </View>
         </Pressable>
@@ -440,7 +445,8 @@ export default function ArticleScreenWeb() {
         ) : (
           <View style={[styles.relatedImage, { aspectRatio: RELATED_ASPECTS[posInRow] }]} />
         )}
-        <Text style={styles.relatedTitle}>{preventOrphanLastWord(item.title)}</Text>
+        <Text style={styles.relatedCategory}>{item.format}</Text>
+        <Text style={styles.relatedTitle}>{formatEventTitle(item.title)}</Text>
         {dateText ? <Text style={styles.relatedCategory}>{dateText}</Text> : null}
       </Pressable>
     );
@@ -519,7 +525,7 @@ export default function ArticleScreenWeb() {
           <Pressable style={styles.mobileRow} {...({ href: eventPath(event) } as any)} {...({ dataSet: { card: 'app/journal/[slug].web.tsx:renderEventCtaCard' } } as any)}>
             {event.coverUrl ? <Image source={{ uri: event.coverUrl }} style={styles.mobileThumb} resizeMode="cover" /> : <View style={styles.mobileThumb} />}
             <View style={styles.mobileInfo}>
-              <Text style={[styles.mobileTitleText, styles.mobileTitleTextNoLabel]}>{preventOrphanLastWord(event.title)}</Text>
+              <Text style={[styles.mobileTitleText, styles.mobileTitleTextNoLabel, styles.eventTitle]}>{formatEventTitle(event.title)}</Text>
               {dateTextMobile ? <Text style={styles.mobileDate}>{dateTextMobile}</Text> : null}
             </View>
           </Pressable>
@@ -545,7 +551,7 @@ export default function ArticleScreenWeb() {
             ) : (
               <View style={styles.eventCtaImage} />
             )}
-            <Text style={[styles.ctaCardTitle, styles.ctaCardTitleNoLabel]}>{preventOrphanLastWord(event.title)}</Text>
+            <Text style={[styles.ctaCardTitle, styles.ctaCardTitleNoLabel, styles.eventTitle]}>{formatEventTitle(event.title)}</Text>
           </Pressable>
           <View style={styles.eventCtaFooterRow}>
             <Pressable {...({ href: eventPath(event) } as any)}>
@@ -938,6 +944,7 @@ const styles = StyleSheet.create({
   // Размер как у карточки события в статье про советский самиздат — см.
   // расчёт EVENT_CTA_WIDTH/HEIGHT выше.
   eventCtaImage: { width: EVENT_CTA_WIDTH, height: EVENT_CTA_HEIGHT, backgroundColor: '#E5E5E5' },
+  eventTitle: { textWrap: 'balance', overflowWrap: 'anywhere' } as any,
   // Тот же размер, что у заголовка карточки на /events (cardTitleText) —
   // раньше здесь было 30/27, заметно крупнее, чем в карточках событий.
   ctaCardTitle: { fontSize: 25, lineHeight: 25, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#010101', marginTop: 13 },

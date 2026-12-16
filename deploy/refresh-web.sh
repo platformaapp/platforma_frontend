@@ -23,7 +23,7 @@ if "$publish"; then
     echo 'Не удалось определить файл конфигурации Nginx.' >&2
     exit 1
   fi
-  docker compose -f /opt/docker-compose.yml exec -T backend test -f /app/dist/src/seo/event-page.controller.js || {
+  docker compose -f /opt/docker-compose.yml exec -T backend sh -c 'test -f /app/dist/src/seo/event-page.controller.js' || {
     echo 'Сначала обновите бэкенд для выдачи страниц событий.' >&2
     exit 1
   }

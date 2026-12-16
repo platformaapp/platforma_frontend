@@ -1,3 +1,4 @@
+import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { publicMediaUrl } from '@/lib/public-media';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { RECOMMENDATION_GAP } from '@/lib/recommendation-spacing';
@@ -19,7 +20,7 @@ import { getPaymentMethods, type PaymentMethod } from '@/lib/api/student-payment
 import { getPublicTutorList, getPublicTutors } from '@/lib/api/tutor';
 import { getAuthToken, getUserProfile } from '@/lib/auth';
 import { isRegisteredOnEventItem, parseFeedItems, unwrapApiData } from '@/lib/event-feed';
-import { fixHangingPrepositions, preventOrphanLastWord } from '@/lib/typography';
+import { fixHangingPrepositions, formatEventTitle } from '@/lib/typography';
 
 // "Окей, что ещё" внизу страницы события — та же сетка-тройка (403/365/340),
 // что у похожих статей на /journal/[slug] (см. RELATED_ASPECTS там).
@@ -27,12 +28,9 @@ const RELATED_ASPECTS: [number, number, number] = [403 / 285, 365 / 211, 340 / 2
 const RELATED_GRID_COLUMNS: [string, string, string] = ['1', '3', '5'];
 const RELATED_EVENTS_COUNT = 3;
 
-type RelatedEventItem = { slug?: string; id: string; title: string; coverUrl: string | null; datetimeStart: string | null };
+type RelatedEventItem = { format: string; slug?: string; id: string; title: string; coverUrl: string | null; datetimeStart: string | null };
 
 const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
-// Тот же лимит, что у нативной формы редактирования события (edit-event.tsx)
-// — на вебе название при редактировании можно было вводить без границ.
-const EDIT_TITLE_MAX_CHARS = 100;
 
 function resolveUrl(url: unknown): string | null {
   if (!url || typeof url !== 'string') return null;
@@ -69,9 +67,7 @@ type EventDetail = {
   tags?: string[];
 };
 
-// Тип события — показывается только здесь (страница события) и в
-// рубрикаторе фильтров, не в карточках списка /events (см. resolveFormat
-// в events/index.web.tsx, та же логика).
+// Одна подпись для самого события и карточек рекомендаций.
 function resolveFormat(raw: Record<string, unknown>): string | undefined {
   return eventFormatLabel(raw.category as string) ?? eventFormatLabel(raw.format as string) ?? eventFormatLabel(raw.type as string);
 }
@@ -278,6 +274,7 @@ export default function EventDetailScreenWeb() {
             .map((r) => ({
               id: String(r.id ?? ''),
               slug: typeof r.slug === 'string' ? r.slug : undefined,
+              format: resolveFormat(r) ?? 'Событие',
               title: String(r.title ?? ''),
               coverUrl: resolveUrl(r.coverUrl ?? r.cover_url ?? r.imageUrl ?? r.image_url ?? r.cover),
               datetimeStart: (r.datetimeStart ?? r.datetime_start ?? r.startAt ?? r.start_at) as string | undefined ?? null,
@@ -526,7 +523,10 @@ export default function EventDetailScreenWeb() {
         <Pressable key={item.id} style={styles.relatedMobileRow} {...({ href: eventPath(item) } as any)} {...({ dataSet: { card: 'app/(tabs)/events/[id].web.tsx:renderRelatedEventCard' } } as any)}>
           {item.coverUrl ? <Image source={{ uri: item.coverUrl }} style={styles.relatedMobileThumb} resizeMode="cover" /> : <View style={styles.relatedMobileThumb} />}
           <View style={styles.relatedMobileInfo}>
-            <Text style={[styles.relatedMobileTitleText, styles.relatedMobileTitleTextNoLabel]}>{preventOrphanLastWord(item.title)}</Text>
+            <View>
+              <Text style={styles.relatedMobileCategory}>{item.format}</Text>
+              <Text style={styles.relatedMobileTitleText}>{formatEventTitle(item.title)}</Text>
+            </View>
             {item.datetimeStart ? <Text style={styles.mobileDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
           </View>
         </Pressable>
@@ -539,7 +539,8 @@ export default function EventDetailScreenWeb() {
         ) : (
           <View style={[styles.relatedImage, { aspectRatio: RELATED_ASPECTS[posInRow] }]} />
         )}
-        <Text style={styles.relatedTitle}>{preventOrphanLastWord(item.title)}</Text>
+        <Text style={styles.relatedCategory}>{item.format}</Text>
+        <Text style={styles.relatedTitle}>{formatEventTitle(item.title)}</Text>
       </Pressable>
     );
   }
@@ -614,7 +615,7 @@ export default function EventDetailScreenWeb() {
           <View style={styles.centered}><Text style={styles.errorText}>{error || 'Событие не найдено'}</Text></View>
         ) : isMobile ? (
           <View>
-            <Text style={[styles.title, styles.titleMobile]}>{preventOrphanLastWord(event.title)}</Text>
+            <Text style={[styles.title, styles.titleMobile]}>{formatEventTitle(event.title)}</Text>
             {metadataRow}
             {event.coverUrl ? <Image source={{ uri: event.coverUrl }} style={styles.mobileThumb} accessibilityLabel={event.cover_alt || event.title} resizeMode="cover" /> : null}
 
@@ -661,7 +662,7 @@ export default function EventDetailScreenWeb() {
         ) : (
           <View style={styles.desktopLayout}>
             <View style={styles.leftCol}>
-              <Text style={styles.title}>{preventOrphanLastWord(event.title)}</Text>
+              <Text style={styles.title}>{formatEventTitle(event.title)}</Text>
               {metadataRow}
               {event.description ? <Text style={styles.description}>{parseInlineMarkdown(event.description)}</Text> : null}
 
@@ -789,11 +790,11 @@ export default function EventDetailScreenWeb() {
                 <Text style={styles.editFieldLabel}>Название</Text>
                 <TextInput
                   value={editTitle}
-                  onChangeText={(t) => t.length <= EDIT_TITLE_MAX_CHARS && setEditTitle(t)}
+                  onChangeText={setEditTitle}
                   style={[styles.editFieldInput, { height: editTitleHeight }]}
                   multiline
                   scrollEnabled={false}
-                  maxLength={EDIT_TITLE_MAX_CHARS}
+                  maxLength={EVENT_TITLE_MAX_CHARS}
                   onContentSizeChange={(e) => setEditTitleHeight(Math.max(24, Math.ceil(e.nativeEvent.contentSize.height)))}
                   editable={!event?.hasPaidRegistrations}
                 />
@@ -804,6 +805,7 @@ export default function EventDetailScreenWeb() {
                 <TextInput
                   value={editDescription}
                   onChangeText={setEditDescription}
+                  maxLength={EVENT_DESCRIPTION_MAX_CHARS}
                   style={[styles.editFieldInput, { height: editDescriptionHeight }]}
                   multiline
                   scrollEnabled={false}
@@ -1050,6 +1052,7 @@ const styles = StyleSheet.create({
   relatedRow: { display: 'grid', gridTemplateColumns: '403fr 75fr 365fr 266fr 340fr' } as any,
   relatedRowMobile: { display: 'flex', flexDirection: 'column', gap: 28 } as any,
   relatedImage: { width: '100%', backgroundColor: '#E5E5E5' },
+  relatedCategory: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076', lineHeight: 18, marginTop: 18 },
   relatedTitle: { fontSize: 25, lineHeight: 25, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#010101', marginTop: 12 },
   // Формат мобильной карточки — тот же, что на /events (events/index.web.tsx:
   // mobileRow/mobileThumb/mobileInfo/mobileTitleText).
@@ -1059,9 +1062,6 @@ const styles = StyleSheet.create({
   // lineHeight:13.3 — в RN это абсолютные px, не множитель как в CSS;
   // 0.95 × fontSize(14) = 13.3.
   relatedMobileTitleText: { fontFamily: 'Gramatika-Regular', color: '#010101', marginTop: 8, fontSize: 14, lineHeight: 13.3 },
-  // marginTop:0 — заголовок тут всегда первый/единственный элемент в
-  // relatedMobileInfo (justifyContent:'space-between', без лейбла над ним),
-  // стандартный marginTop:8 просто сдвигал его вниз от края картинки.
-  relatedMobileTitleTextNoLabel: { marginTop: 0 },
+  relatedMobileCategory: { fontSize: 10, fontFamily: 'Gramatika-Regular', color: '#687076', lineHeight: 10 },
   mobileDate: { fontSize: 10, lineHeight: 10, fontFamily: 'Gramatika-Regular', color: '#687076', alignSelf: 'flex-end' },
 });

@@ -95,7 +95,8 @@ function fallback(html, { heading, description, image, imageAlt, body, bodyHasDe
   const content = `<main id="seo-content" style="position:fixed;inset:0;overflow:auto;background:white;z-index:1;padding:32px;font:18px/1.5 sans-serif"><h1>${esc(heading)}</h1>${image ? `<img src="${esc(image)}" alt="${esc(imageAlt || heading)}" style="max-width:339px;width:100%">` : ''}${bodyHasDescription ? '' : `<p>${esc(description).replace(/\n/g, '<br>')}</p>`}${body}</main>`;
   const script = `<script id="seo-fallback-cleanup">(function(){function ready(){var root=document.getElementById('root'),fallback=document.getElementById('seo-content');if(root&&fallback){var text=root.textContent.replace(/\\s+/g,' ').trim();var heading=${json(heading)}.replace(/\\s+/g,' ').trim();if(location.pathname.replace(/\\/$/,'')!==${json(route === '/' ? '' : route)}||(text.includes(heading)&&!/Failed to fetch|Не удалось|Ошибка загрузки/i.test(text)&&!root.querySelector('[role="progressbar"]'))){fallback.remove();observer.disconnect();}}}var observer=new MutationObserver(ready);observer.observe(document.documentElement,{childList:true,subtree:true});ready();})();</script>`;
   // The interactive app waits for fonts; its SEO fallback must not bypass that gate.
-  const bootstrap = `<style id="seo-boot-style">html[data-platforma-js] #seo-content{display:none}</style><script id="seo-boot">document.documentElement.setAttribute('data-platforma-js','');window.addEventListener('error',function(e){if(e.target&&e.target.tagName==='SCRIPT')document.documentElement.removeAttribute('data-platforma-js');},true);</script>`;
+  // A blocked analytics script must never uncover the plain HTML while Expo loads.
+  const bootstrap = `<style id="seo-boot-style">html[data-platforma-js] #seo-content{display:none}</style><script id="seo-boot">document.documentElement.setAttribute('data-platforma-js','');window.addEventListener('error',function(e){var target=e.target;if(target&&target.tagName==='SCRIPT'&&(target.getAttribute('src')||'').startsWith('/_expo/'))document.documentElement.removeAttribute('data-platforma-js');},true);</script>`;
   html = html.replace(/<head\b[^>]*>/i, opening => opening + bootstrap);
   return html.replace(/(<body[^>]*>)/, '$1' + content).replace('</body>', script + '</body>');
 }
@@ -135,6 +136,14 @@ async function generatePublicPages(out = 'dist') {
     const ogImage = publicMediaUrl(options.ogImage || options.image, site, { articlePreview: file === 'journal/[slug].html' || file === 'events/[id].html' });
     const section = SEO_SECTIONS.find(item => item.path === route);
     let html = metadata(template(file), { ...options, canonical, image, ogImage, section });
+    if (route === '/explore') {
+      // Fetch the first local portraits while Expo loads the catalog and its fonts.
+      const portraits = mentors.slice(0, 2).map(m => m.avatarUrl || m.avatar_url).filter(Boolean);
+      const links = portraits.map(src => new URL(src, site))
+        .filter(url => url.origin === new URL(site).origin && url.pathname.startsWith('/api/uploads/'))
+        .map(url => `<link rel="preload" as="image" href="${esc(url.href)}">`).join('');
+      html = html.replace('</head>', () => links + '</head>');
+    }
     if (options.body !== undefined) html = fallback(html, { ...options, image, route, body: navigation + options.body });
     const outputFile = route === '/' ? 'index.html' : route.slice(1) + '/index.html';
     const target = path.join(out, outputFile);

@@ -1,0 +1,2 @@
+export const EVENT_TITLE_MAX_CHARS = 90;
+export const EVENT_DESCRIPTION_MAX_CHARS = 900;

@@ -32,3 +32,9 @@ export function preventOrphanLastWord(text: string): string {
   if (lastSpaceIndex === -1) return text;
   return trimmed.slice(0, lastSpaceIndex) + ' ' + trimmed.slice(lastSpaceIndex + 1) + text.slice(trimmed.length);
 }
+
+/** Заголовок в карточке переносится по ширине, частицы и тире остаются с предыдущим словом. */
+export function formatEventTitle(text: string): string {
+  return fixHangingPrepositions(text.trim().replace(/\s+/gu, ' '))
+    .replace(/ (ли|бы|же|—|–)(?=\s|[.,?!:;]|$)/giu, '\u00a0$1');
+}

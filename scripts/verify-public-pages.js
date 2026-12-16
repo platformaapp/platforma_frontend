@@ -102,7 +102,13 @@ async function main(out = 'dist', base = 'https://platformaapp.ru', mode) {
   const missing = new URL(`/events/seo-check-missing-${require('node:crypto').randomUUID()}`, base);
   const response = await fetch(missing, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
   assert.equal(response.status, 404, `${missing}: expected HTTP 404 for an unknown event`);
-  await response.body?.cancel();
+  if (mode === '--events') {
+    // A generic Nginx 404 also passes the status check when only old static files work.
+    assert.match(response.headers.get('cache-control') || '', /no-store/i, 'Nginx did not forward the new event URL to the backend');
+    assert.ok((await response.text()).includes('Событие не найдено'), 'Unexpected response for a missing event');
+  } else {
+    await response.body?.cancel();
+  }
   console.log(`[public HTML] OK HTTP 404 ${missing}`);
 }
 if (require.main === module) main(process.argv[2], process.argv[3], process.argv[4]).catch(error => { console.error(error.message); process.exitCode = 1; });
