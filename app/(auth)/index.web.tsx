@@ -1,4 +1,5 @@
-import { Link, Stack, useRouter } from 'expo-router';
+import { withAuthRedirect } from '@/lib/creator-entry';
+import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -7,6 +8,7 @@ import { SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 /** Веб-версия экрана выбора роли при регистрации (см. app/(auth)/index.tsx для нативной). */
 export default function AuthChoiceScreenWeb() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const isMobile = useIsMobileWeb();
   const handleClose = () => (router.canGoBack() ? router.back() : router.replace('/events' as any));
 
@@ -26,19 +28,19 @@ export default function AuthChoiceScreenWeb() {
           </View>
 
           <View style={[styles.linksRow, isMobile && styles.linksRowMobile]}>
-            <Link href="/register-tutor" asChild>
+            <Link href={withAuthRedirect("/register-tutor", redirect) as any} asChild>
               <Pressable style={styles.linkRow}>
                 <Text style={styles.linkText}>Хочу учить</Text>
               </Pressable>
             </Link>
 
-            <Link href="/register-student" asChild>
+            <Link href={withAuthRedirect("/register-student", redirect) as any} asChild>
               <Pressable style={styles.linkRow}>
                 <Text style={styles.linkText}>Хочу учиться</Text>
               </Pressable>
             </Link>
 
-            <Link href="/login" asChild>
+            <Link href={withAuthRedirect("/login", redirect) as any} asChild>
               <Pressable style={[styles.loginLink, isMobile && styles.loginLinkMobile]}>
                 <Text style={styles.loginLinkText}>Уже есть аккаунт</Text>
               </Pressable>

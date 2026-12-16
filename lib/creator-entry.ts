@@ -4,9 +4,9 @@ export function safeAuthRedirect(value?: string): string | undefined {
   return value;
 }
 
-export function creatorEntryPath(kind: 'event' | 'article', isAuthedTutor: boolean): string {
+export function creatorEntryPath(kind: 'event' | 'article', isAuthenticated: boolean): string {
   const destination = `/profile?open=${kind}`;
-  return isAuthedTutor ? destination : `/login?role=tutor&showLogin=1&redirect=${encodeURIComponent(destination)}`;
+  return isAuthenticated ? destination : `/login?showLogin=1&redirect=${encodeURIComponent(destination)}`;
 }
 
 export function withAuthRedirect(path: string, redirect?: string): string {

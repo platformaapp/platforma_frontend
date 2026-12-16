@@ -52,6 +52,7 @@ async function uploadAdminCoverImage(uri: string): Promise<string> {
 
 type EventDetail = EventSeoSettings & {
   approvedAt?: string | null;
+  reviewState?: 'pending' | 'approved' | 'rejected' | null;
   id: string;
   title: string;
   description?: string | null;
@@ -186,6 +187,8 @@ export default function AdminEventDetailScreen() {
           description: r.description ?? null,
           type: r.type ?? null,
           status: r.status ?? null,
+          reviewState: r.reviewState ?? null,
+          approvedAt: r.approvedAt ?? null,
           isBlocked: Boolean(r.isBlocked ?? r.is_blocked ?? false),
           price: r.price != null ? Number(r.price) : null,
           platformFee: r.platformFee ?? r.platform_fee ?? null,
@@ -306,6 +309,29 @@ export default function AdminEventDetailScreen() {
     }
   };
 
+  const rejectEvent = async () => {
+    if (!event || approving || !modFields.comment.trim()) return;
+    setApproving(true);
+    setApprovalError('');
+    try {
+      const token = await getAdminToken();
+      const response = await fetch(`${endpoints.adminEventsAdmin}/${event.id}/reject`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: modFields.comment.trim() }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.message || 'Не удалось отклонить событие');
+      }
+      setEvent(previous => previous?.id === event.id ? { ...previous, status: 'draft', reviewState: 'rejected' } : previous);
+    } catch (error) {
+      setApprovalError(error instanceof Error ? error.message : 'Не удалось отклонить событие');
+    } finally {
+      setApproving(false);
+    }
+  };
+
   const approveEvent = async () => {
     if (!event || approving || event.approvedAt) return;
     setApproving(true);
@@ -318,7 +344,7 @@ export default function AdminEventDetailScreen() {
       const result = await response.json();
       const approvedAt = (result.data ?? result).approvedAt;
       if (!response.ok || !approvedAt) throw new Error(result.message || 'Не удалось одобрить событие');
-      setEvent(previous => previous?.id === event.id ? { ...previous, approvedAt } : previous);
+      setEvent(previous => previous?.id === event.id ? { ...previous, approvedAt, reviewState: 'approved' } : previous);
     } catch (error) {
       setApprovalError((error as Error).message);
     } finally {
@@ -484,6 +510,11 @@ export default function AdminEventDetailScreen() {
                 </Text>
               </Pressable>
             )}
+            {event.reviewState === 'pending' ? (
+              <Pressable style={styles.modSubmitBtn} onPress={rejectEvent} disabled={approving || modSaving || !modFields.comment.trim()}>
+                <Text style={styles.modSubmitText}>Отклонить с комментарием ниже</Text>
+              </Pressable>
+            ) : null}
             {approvalError ? <Text style={styles.modError}>{approvalError}</Text> : null}
           </View>
         )}

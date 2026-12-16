@@ -1,3 +1,8 @@
+import { useHydrated } from '@/components/web/use-site-width';
+import { slotDateTimeMs } from '@/lib/slots-utils';
+import EventDetailScreenWeb from './events/[id].web';
+import { accountEventPath, EVENT_PUBLICATION_LABELS } from '@/lib/event-publication';
+import { getPublicTutorList, type PublicTutor } from '@/lib/api/tutor';
 import { bookingPaymentLabel } from '@/lib/slots-utils';
 import { RECOMMENDATION_GAP } from '@/lib/recommendation-spacing';
 import { eventPath, mentorPath } from '@/lib/public-paths';
@@ -89,7 +94,7 @@ function formatBookingDate(date?: string, time?: string): string {
   if (!date) return time ? timeNoLeadingZero : '';
   try {
     const d = new Date(`${date}T${timeClean}:00`);
-    if (!isNaN(d.getTime())) return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${timeNoLeadingZero}`;
+    if (!isNaN(d.getTime())) return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${timeNoLeadingZero} UTC`;
   } catch { /* fallback below */ }
   return `${date} ${timeNoLeadingZero}`;
 }
@@ -124,6 +129,12 @@ function isAuthError(e: unknown): boolean {
  * Личные встречи открываются в модалке с "написать"/"отменить".
  */
 export default function MyEventsScreenWeb() {
+  const { event } = useLocalSearchParams<{ event?: string }>();
+  const hydrated = useHydrated();
+  return hydrated && typeof event === 'string' ? <EventDetailScreenWeb accountEventId={event} /> : <MyEventsList />;
+}
+
+function MyEventsList() {
   const router = useRouter();
   const isMobile = useIsMobileWeb();
   const [activeTab, setActiveTab] = useState<Tab>('events');
@@ -133,6 +144,7 @@ export default function MyEventsScreenWeb() {
   const [role, setRole] = useState<string | null>(null);
   const [error, setError] = useState('');
   // Рекомендуем до 6 событий прямо на странице "нет записей" (2 строки по 3) — вместо пустого текста.
+  const [recommendedTutors, setRecommendedTutors] = useState<PublicTutor[]>([]);
   const [recommended, setRecommended] = useState<RecommendedEvent[]>([]);
 
   const [cancelTarget, setCancelTarget] = useState<BookingItem | null>(null);
@@ -280,7 +292,8 @@ export default function MyEventsScreenWeb() {
   const getBookingMs = (b: BookingItem) => {
     const d = b.date ?? b.slot_date ?? b.slot?.date ?? (b.scheduled_at ? b.scheduled_at.split('T')[0] : undefined);
     const t = b.time ?? b.slot_time ?? b.slot?.time ?? (b.scheduled_at ? b.scheduled_at.split('T')[1]?.slice(0, 5) : undefined);
-    return d ? new Date(`${d}T${t ?? '00:00'}:00`).getTime() : Infinity;
+    if (b.scheduled_at) return new Date(b.scheduled_at).getTime();
+    return d ? slotDateTimeMs(d, t ?? '00:00') : Infinity;
   };
 
   const upcomingEvents = [...events].filter((e) => getEventMs(e) >= now).sort((a, b) => getEventMs(a) - getEventMs(b));
@@ -295,7 +308,7 @@ export default function MyEventsScreenWeb() {
   const showRecommended = currentUpcoming.length === 0;
 
   useEffect(() => {
-    if (!showRecommended) return;
+    if (!showRecommended || activeTab !== 'events') return;
     let active = true;
     (async () => {
       try {
@@ -314,7 +327,7 @@ export default function MyEventsScreenWeb() {
       } catch { /* тихо — попап и без рекомендаций покажет ссылку "Посмотреть события" */ }
     })();
     return () => { active = false; };
-  }, [showRecommended]);
+  }, [showRecommended, activeTab]);
 
   // "Открыть видео" в шапке — ведёт на ближайшую предстоящую личную встречу, если она есть.
   const nextBooking = upcomingBookings.find(b => b.status !== 'pending');
@@ -349,7 +362,7 @@ export default function MyEventsScreenWeb() {
   function renderEventListRowMobile(item: EventItem, muted = false) {
     const dateText = item.datetimeStart ? formatRecommendedEventDate(item.datetimeStart) : '';
     return (
-      <Pressable key={item.id} style={styles.mobileRow} {...({ href: eventPath(item) } as any)} {...({ dataSet: { card: 'app/(tabs)/myevents.web.tsx:renderEventListRowMobile' } } as any)}>
+      <Pressable key={item.id} style={styles.mobileRow} {...({ href: accountEventPath(item.id) } as any)} {...({ dataSet: { card: 'app/(tabs)/myevents.web.tsx:renderEventListRowMobile' } } as any)}>
         {item.coverUrl ? <Image source={{ uri: item.coverUrl }} style={styles.mobileThumb} resizeMode="cover" /> : <View style={[styles.mobileThumb, styles.cardImagePlaceholder]} />}
         <View style={styles.mobileInfo}>
           <View>
@@ -358,6 +371,7 @@ export default function MyEventsScreenWeb() {
           </View>
           <View style={styles.cardMetaRow}>
             {dateText ? <Text style={[styles.mobileDate, muted && styles.textMuted]}>{dateText}</Text> : null}
+            {item.publication ? <Text style={styles.cardMeta}>{EVENT_PUBLICATION_LABELS[item.publication]}</Text> : null}
             {item.registeredCount != null ? <Text style={styles.mobileDate}>Записалось: {item.registeredCount} чел.</Text> : null}
           </View>
         </View>
@@ -375,7 +389,7 @@ export default function MyEventsScreenWeb() {
       <Pressable
         key={item.id}
         style={[{ gridColumn: CARD_ROW_COLUMNS[posInRow] } as any, muted && styles.cardMuted]}
-        {...({ href: eventPath(item) } as any)}
+        {...({ href: accountEventPath(item.id) } as any)}
       >
         {item.coverUrl ? (
           <Image source={{ uri: item.coverUrl }} style={[styles.emptyRecommendedImage, { aspectRatio: CARD_ROW_ASPECTS[posInRow] }]} resizeMode="cover" />
@@ -387,6 +401,7 @@ export default function MyEventsScreenWeb() {
           <Text style={styles.cardTitle}>{item.title}</Text>
           <View style={styles.cardMetaRow}>
             {dateText ? <Text style={styles.cardDateText}>{dateText}</Text> : null}
+            {item.publication ? <Text style={styles.cardMeta}>{EVENT_PUBLICATION_LABELS[item.publication]}</Text> : null}
             {item.registeredCount != null ? <Text style={styles.cardMeta}>Записалось: {item.registeredCount} чел.</Text> : null}
           </View>
         </View>
@@ -526,7 +541,31 @@ export default function MyEventsScreenWeb() {
   // "А пока советуем" — показывается всегда, когда нет предстоящих записей
   // (showRecommended), и в полностью пустом состоянии, и когда есть только
   // прошедшие записи (см. ниже).
-  const recommendedBlock = recommended.length > 0 ? (
+  useEffect(() => {
+    if (!showRecommended || activeTab !== 'meetings') return;
+    let active = true;
+    void getPublicTutorList().then(list => {
+      if (active) setRecommendedTutors(list.slice(0, 3));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [showRecommended, activeTab]);
+
+  const mentorRecommendations = recommendedTutors.length ? (
+    <View style={[styles.recommendedSection, isMobile && styles.recommendedSectionMobile]}>
+      <Text style={[styles.recommendedSectionTitle, isMobile && styles.recommendedSectionTitleMobile]}>Наставники для личной встречи</Text>
+      <View style={isMobile ? styles.mobileList : styles.cardsGridRow}>
+        {recommendedTutors.map((tutor, index) => (
+          <Pressable key={tutor.id} style={isMobile ? styles.mobileRow : { gridColumn: CARD_ROW_COLUMNS[index] } as any}
+            {...({ href: mentorPath(tutor) } as any)}>
+            {tutor.avatarUrl ? <Image source={{ uri: tutor.avatarUrl }} style={isMobile ? { width: 100, height: 75 } : [styles.emptyRecommendedImage, { aspectRatio: 4 / 3 }]} resizeMode="cover" /> : null}
+            <Text style={styles.cardTitle}>{tutor.fullName}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  ) : null;
+
+  const recommendedBlock = activeTab === 'meetings' ? mentorRecommendations : recommended.length > 0 ? (
     isMobile ? (
       <View style={[styles.recommendedSection, isMobile && styles.recommendedSectionMobile]}>
         <Text style={[styles.recommendedSectionTitle, isMobile && styles.recommendedSectionTitleMobile]}>А пока советуем</Text>
@@ -574,10 +613,9 @@ export default function MyEventsScreenWeb() {
           <View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View>
         ) : showRecommended ? (
           <View style={styles.emptyBlock}>
-            <Text style={styles.emptyTitle}>{error && activeTab === 'events' ? 'Не удалось загрузить записи' : 'У вас еще нет ни одной записи'}</Text>
-            <Text style={styles.emptyText}>Зарегистрируйтесь на событие или подберите себе наставника, и здесь появится кнопка для подключения</Text>
-            <Pressable style={styles.emptyRegisterButton} onPress={() => router.push('/events' as any)}>
-              <Text style={styles.emptyRegisterButtonText}>Зарегистрироваться</Text>
+            <Text style={styles.emptyTitle}>{error && activeTab === 'events' ? 'Не удалось загрузить записи' : (activeTab === 'events' ? 'У вас пока нет предстоящих событий' : 'У вас пока нет предстоящих встреч')}</Text>
+            <Pressable style={styles.emptyRegisterButton} onPress={() => router.push(activeTab === 'events' ? '/events' : '/explore')}>
+              <Text style={styles.emptyRegisterButtonText}>{activeTab === 'events' ? 'Найти событие' : 'Найти наставника'}</Text>
             </Pressable>
             {error && activeTab === 'events' ? <Text style={styles.errorText}>Не удалось загрузить события: {error}</Text> : null}
             {recommendedBlock}
@@ -664,6 +702,9 @@ export default function MyEventsScreenWeb() {
                     <Pressable onPress={() => setViewingBooking(null)}><Text style={styles.modalClose}>✕</Text></Pressable>
                   </View>
                   <Text style={styles.bookingModalMeta}>{bookingPaymentLabel(viewingBooking) || 'Личная встреча'}</Text>
+                  {viewingBooking.status === 'pending' ? (
+                    <Text style={styles.bookingModalMeta}>Слот освободится после отказа или отмены платежа в ЮKassa.</Text>
+                  ) : null}
                   {viewingBooking.status === 'pending' && viewingBooking.paymentInfo?.payment_id ? (
                     <Pressable onPress={async () => {
                       const id = viewingBooking.paymentInfo!.payment_id!;

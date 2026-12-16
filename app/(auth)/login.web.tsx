@@ -133,7 +133,7 @@ export default function LoginScreenWeb() {
               </View>
 
               <View style={styles.choiceLinks}>
-                <Pressable style={styles.choiceLinkRow} onPress={() => router.push('/register-student' as any)}>
+                <Pressable style={styles.choiceLinkRow} onPress={() => router.push(withAuthRedirect('/register-student', redirectParam) as any)}>
                   <Text style={styles.choiceLinkText}>Хочу учиться</Text>
                 </Pressable>
                 <Pressable style={styles.choiceLinkRow} onPress={() => router.push(withAuthRedirect('/register-tutor', typeof redirectParam === 'string' ? redirectParam : undefined) as any)}>

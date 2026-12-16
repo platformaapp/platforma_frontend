@@ -1,3 +1,4 @@
+import type { EventPublication } from '@/lib/event-publication';
 /**
  * GET /api/events/my — мероприятия и session_based, на которые записан студент.
  * Обязательно: role=student
@@ -29,6 +30,9 @@ export interface MyEventsQuery {
 export interface MyEventItem {
   id: string;
   title: string;
+  slug?: string;
+  isOwner: boolean;
+  publication?: EventPublication;
   type?: string;
   /**
    * Формат контента события (Трансляция/Лекция/Практики/Встреча/
@@ -80,6 +84,9 @@ export function normalizeMyEventItem(raw: Record<string, unknown>): MyEventItem 
   const start = (r.start_at ?? r.startAt ?? r.datetimeStart ?? r.datetime_start) as string | undefined;
   return {
     id: String(r.id ?? raw.event_id ?? nested?.id ?? ''),
+    slug: typeof r.slug === 'string' ? r.slug : undefined,
+    isOwner: r.is_owner === true,
+    publication: r.publication as EventPublication | undefined,
     title: (r.title as string) ?? (nested?.title as string) ?? '',
     type: r.type as string | undefined,
     format: (r.format as string) ?? (nested?.format as string) ?? undefined,

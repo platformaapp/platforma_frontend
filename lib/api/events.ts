@@ -65,6 +65,7 @@ export interface EventPatchBody {
   title?: string;
   description?: string;
   datetime_start?: string;
+  datetime_end?: string;
   price?: number;
   max_participants?: number;
   coverUrl?: string;

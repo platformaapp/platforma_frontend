@@ -10,7 +10,7 @@ import { PromoBanner } from '@/components/web/promo-banner';
 import { SiteFooter } from '@/components/web/site-footer';
 import { scrollSiteContentToTop, SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 import { ARTICLE_FORMATS, getArticles, type Article } from '@/lib/api/journal';
-import { getAuthRole, getAuthToken } from '@/lib/auth';
+import { getAuthToken } from '@/lib/auth';
 import { preventOrphanLastWord } from '@/lib/typography';
 
 // Повторяющийся цикл из 4 строк (пара/тройка/пара/тройка, см. rows ниже) —
@@ -67,8 +67,8 @@ export default function JournalScreenWeb() {
   // создания статьи на его личной странице, а не на анкету регистрации
   // наставника — она нужна только тем, кто ещё не наставник.
   async function handleWriteTextPress() {
-    const [token, role] = await Promise.all([getAuthToken(), getAuthRole()]);
-    router.push(creatorEntryPath('article', Boolean(token) && role === 'tutor') as any);
+    const token = await getAuthToken();
+    router.push(creatorEntryPath('article', Boolean(token)) as any);
   }
 
   // Вариант Б — текст серый по умолчанию, красный только при наведении,
@@ -267,7 +267,7 @@ export default function JournalScreenWeb() {
               onHoverIn={() => setWriteTextHovered(true)}
               onHoverOut={() => setWriteTextHovered(false)}
             >
-              <Text style={[styles.filterText, writeTextHovered && styles.filterTextRedHover]}>Написать текст</Text>
+              <Text style={[styles.filterText, writeTextHovered && styles.filterTextRedHover]}>Предложить статью</Text>
             </Pressable>
           </View>
         ) : null}
@@ -295,7 +295,7 @@ export default function JournalScreenWeb() {
               </Pressable>
             ))}
             <Pressable style={styles.writeTextButton} onPress={handleWriteTextPress}>
-              <Text style={styles.writeTextButtonText}>Написать текст</Text>
+              <Text style={styles.writeTextButtonText}>Предложить статью</Text>
             </Pressable>
             {paginationEl}
           </View>

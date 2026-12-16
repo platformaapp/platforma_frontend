@@ -156,7 +156,7 @@ export default function NewEventScreen() {
         ...(coverUrl ? { coverUrl } : {}),
       });
       clearTimeout(timer);
-      setStatusMessage('Событие создано!');
+      setStatusMessage('Событие отправлено на модерацию');
       setTimeout(() => router.back(), 800);
     } catch (e: any) {
       clearTimeout(timer);

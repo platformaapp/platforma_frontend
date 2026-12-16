@@ -1,3 +1,4 @@
+import { getAuthToken } from '@/lib/auth';
 import { mentorPath } from '@/lib/public-paths';
 import { paginationPages } from '@/lib/pagination';
 import { useFocusEffect } from '@react-navigation/native';
@@ -187,7 +188,7 @@ export default function MentorsScreenWeb() {
             </View>
             <Pressable
               style={styles.filterPillRight}
-              onPress={() => router.push('/register-tutor' as any)}
+              onPress={async () => router.push(await getAuthToken() ? '/profile?open=tutor' as any : '/register-tutor')}
               onHoverIn={() => setBecomeTutorHovered(true)}
               onHoverOut={() => setBecomeTutorHovered(false)}
             >
@@ -248,7 +249,7 @@ export default function MentorsScreenWeb() {
         )}
 
         {isMobile ? (
-          <Pressable style={styles.becomeTutorButton} onPress={() => router.push('/register-tutor' as any)}>
+          <Pressable style={styles.becomeTutorButton} onPress={async () => router.push(await getAuthToken() ? '/profile?open=tutor' as any : '/register-tutor')}>
             <Text style={styles.becomeTutorButtonText}>Стать наставником</Text>
           </Pressable>
         ) : null}

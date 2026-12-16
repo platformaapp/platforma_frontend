@@ -91,6 +91,12 @@ export default function TutorCardScreenWeb() {
   // ссылке на /explore/:id/slots) — страница наставника остаётся
   // смонтированной и видна затемнённой позади модалки.
   const [showSlotsModal, setShowSlotsModal] = useState(false);
+  const { book } = useLocalSearchParams<{ book?: string }>();
+  useEffect(() => {
+    if (book !== '1') return;
+    setShowSlotsModal(true);
+    router.setParams({ book: '' });
+  }, [book, router]);
 
   useEffect(() => {
     if (!routeId) return;

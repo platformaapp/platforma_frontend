@@ -1,7 +1,9 @@
+import { getPendingCardBinding } from '@/lib/api/student-payments';
+import { getTutorApplication, switchAccountRole } from '@/lib/api/tutor-application';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { TutorSlotTime } from '@/components/tutor-slot-time';
-import { creatorEntryPath } from '@/lib/creator-entry';
+import { creatorEntryPath, withAuthRedirect } from '@/lib/creator-entry';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
@@ -120,6 +122,11 @@ export default function ProfileScreenWeb() {
   const [telegram, setTelegram] = useState('');
   const [bio, setBio] = useState('');
   const [shortBio, setShortBio] = useState('');
+  const [commission, setCommission] = useState<{ rate: number; minimum: number } | null>(null);
+  const [studentApplication, setStudentApplication] = useState<Awaited<ReturnType<typeof getTutorApplication>>>();
+  const [roleError, setRoleError] = useState('');
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [pendingCard, setPendingCard] = useState<Awaited<ReturnType<typeof getPendingCardBinding>>>();
   const [hourlyRate, setHourlyRate] = useState('');
   const [specialization, setSpecialization] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -243,7 +250,11 @@ export default function ProfileScreenWeb() {
     let active = true;
     (async () => {
       const token = await getAuthToken();
-      if (!token) { router.replace('/login' as any); return; }
+      if (!token) {
+        const path = openParam === 'event' || openParam === 'article' ? creatorEntryPath(openParam, false) : '/login';
+        router.replace(path as any);
+        return;
+      }
       const [authRole, profile] = await Promise.all([getAuthRole(), getUserProfile()]);
       const effectiveRole = authRole === 'tutor' ? 'tutor' : 'student';
       if (!active) return;
@@ -261,6 +272,9 @@ export default function ProfileScreenWeb() {
           setSpecialization(tp.specialization ?? null);
           setTelegram(tp.telegram ?? '');
           setApplicationStatus(tp.applicationStatus ?? null);
+          if (tp.consultationCommissionRate != null && tp.consultationCommissionMinimum != null) {
+            setCommission({ rate: tp.consultationCommissionRate, minimum: tp.consultationCommissionMinimum });
+          }
           // Postgres-колонка hourly_rate — decimal без transformer'а, бэкенд
           // отдаёт её строкой ("7000.00"), а не числом — typeof rate ===
           // 'number' всегда был false, поле молча оставалось пустым при
@@ -277,12 +291,13 @@ export default function ProfileScreenWeb() {
           // молча считались прошедшими и пропадали из списка.
           setSlots(tutorSlots.filter((s) => slotDateTimeMs(s.date, s.time) > nowTs));
         } else {
-          const sp = await getStudentProfile();
+          const [sp, application] = await Promise.all([getStudentProfile(), getTutorApplication().catch(() => undefined)]);
           if (!active) return;
           setFullName(sp.full_name ?? sp.fullName ?? profile?.full_name ?? '');
           setEmail(sp.email ?? profile?.email ?? '');
           setTelegram(sp.telegram ?? '');
           setAvatarUrl(sp.avatar_url ?? sp.avatarUrl ?? '');
+          setStudentApplication(application);
         }
       } catch (e) {
         // AuthError — handle401 (внутри getTutorProfile/getStudentProfile)
@@ -386,12 +401,37 @@ export default function ProfileScreenWeb() {
   }
 
   // ── Student: "Платежи" modal ───────────────────────────────────────────────
+  async function changeRole(next: 'student' | 'tutor') {
+    if (switchingRole) return;
+    setSwitchingRole(true);
+    setRoleError('');
+    try {
+      await switchAccountRole(next);
+      openedFromParamRef.current = false;
+      setLoading(true);
+      setProfileLoadAttempt(value => value + 1);
+    } catch (error) {
+      setRoleError(error instanceof Error ? error.message : 'Не удалось переключить кабинет');
+    } finally {
+      setSwitchingRole(false);
+    }
+  }
+
+  function openTutorApplication() {
+    const target = openParam === 'event' || openParam === 'article' ? `/profile?open=${openParam}` : '/profile';
+    router.push(withAuthRedirect('/register-tutor-step2?existing=1', target) as any);
+  }
+
   async function openPaymentsModal() {
     setPaymentsModalVisible(true);
     setPaymentsLoading(true);
     setBalanceTooltipVisible(false);
     try {
-      setPaymentCards(await getPaymentMethods());
+      const [cards, binding] = await Promise.all([
+        getPaymentMethods(), getPendingCardBinding().catch(() => undefined),
+      ]);
+      setPendingCard(binding);
+      setPaymentCards(binding?.status === 'active' ? await getPaymentMethods() : cards);
       if (role === 'tutor') {
         const balance = await getTutorPayoutsBalance().catch(() => null);
         setPayoutBalance(balance?.available ?? 0);
@@ -714,13 +754,27 @@ export default function ProfileScreenWeb() {
               <Pressable onPress={() => setPaymentsModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
 
+            {!paymentsLoading && (pendingCard?.status === 'pending' || pendingCard?.status === 'failed') ? (
+              <View style={styles.paymentCardBlock}>
+                <Text style={styles.paymentCardLabel}>{pendingCard.status === 'pending' ? 'Ожидается подтверждение привязки' : 'Привязка не завершилась'}</Text>
+                {pendingCard.confirmationUrl ? (
+                  <Pressable onPress={() => window.location.assign(pendingCard.confirmationUrl!)}>
+                    <Text style={styles.paymentCardEdit}>Продолжить в ЮKassa</Text>
+                  </Pressable>
+                ) : pendingCard.status === 'pending' ? (
+                  <Pressable onPress={openPaymentsModal}><Text style={styles.paymentCardEdit}>Проверить статус</Text></Pressable>
+                ) : (
+                  <Pressable onPress={handleLinkCard} disabled={isLinkingCard}><Text style={styles.paymentCardEdit}>Повторить привязку</Text></Pressable>
+                )}
+              </View>
+            ) : null}
             {paymentsLoading ? (
               <ActivityIndicator color="#010101" />
             ) : (
               paymentCards.map((card) => (
                 <View key={card.id} style={styles.paymentCardBlock}>
                   <Text style={styles.paymentCardLabel}>Карта</Text>
-                  <Text style={styles.paymentCardNumber}>{card.cardMasked ?? card.card_masked ?? '****'}</Text>
+                  <Text style={styles.paymentCardNumber}>{!card.cardMasked || card.cardMasked === 'pending' ? 'Карта привязана' : card.cardMasked}</Text>
                   {(card.cardType ?? card.provider) ? <Text style={styles.paymentCardBank}>{card.cardType ?? card.provider}</Text> : null}
 
                   {role === 'tutor' ? (
@@ -768,7 +822,7 @@ export default function ProfileScreenWeb() {
               ))
             )}
 
-            {!paymentsLoading && paymentCards.length < MAX_CARDS ? (
+            {!paymentsLoading && pendingCard?.status !== 'pending' && paymentCards.length < MAX_CARDS ? (
               <>
                 <Pressable style={styles.linkRow} onPress={handleLinkCard} disabled={isLinkingCard}>
                   <View style={styles.plusBox}><Text style={styles.plusText}>+</Text></View>
@@ -876,23 +930,48 @@ export default function ProfileScreenWeb() {
     setTimePickerDraft('');
   }
 
+  function closeNewEventForm() {
+    setNewEventModalVisible(false);
+    setEventTitle('');
+    setEventDescription('');
+    setEventDate('');
+    setEventTime('');
+    setEventPrice('');
+    setEventMax('');
+    eventTags.reset([]);
+    setEventFormat(null);
+    setEventCoverUri(null);
+    setEventError('');
+    setOpenPickerId(null);
+  }
+
+  const newEventPrice = Number(eventPrice.trim().replace(',', '.'));
+  const newEventCapacity = eventMax.trim() ? Number(eventMax) : 30;
+  const eventPriceInvalid = !Number.isFinite(newEventPrice) || newEventPrice < 0;
+  const eventCapacityInvalid = !Number.isInteger(newEventCapacity) || newEventCapacity < 1 || newEventCapacity > 100;
+
   async function handleCreateEvent() {
-    if (isPendingTutor) return;
+    if (isPendingTutor || creatingEvent) return;
+    if (!eventTitle.trim()) { setEventError('Введите название события'); return; }
+    if (eventPriceInvalid || eventCapacityInvalid) { setEventError('Проверьте стоимость и количество участников'); return; }
+    const startDate = new Date(`${eventDate}T${eventTime}:00`);
+    if (!Number.isFinite(startDate.getTime()) || startDate.getTime() <= Date.now()) {
+      setEventError('Выберите будущие дату и время события');
+      return;
+    }
     setCreatingEvent(true);
     setEventError('');
     try {
       let coverUrl: string | undefined;
       if (eventCoverUri) coverUrl = await uploadEventImage(eventCoverUri);
-      const startDate = new Date(`${eventDate}T${eventTime}:00`);
       const endDate = new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_MINUTES * 60000);
       await createTutorEventFull({
         title: eventTitle, description: eventDescription,
         datetime_start: startDate.toISOString(), datetime_end: endDate.toISOString(),
-        price: eventPrice ? Number(eventPrice) : 0, max_participants: eventMax.trim() ? Number(eventMax) : 30,
+        price: newEventPrice, max_participants: newEventCapacity,
         coverUrl, tags: eventTags.values, category: eventFormat ?? undefined,
       });
-      setEventTitle(''); setEventDescription(''); setEventDate(''); setEventTime(''); setEventPrice(''); setEventMax(''); eventTags.reset([]); setEventFormat(null); setEventCoverUri(null);
-      setNewEventModalVisible(false);
+      closeNewEventForm();
       setEventCreated(true);
     } catch (e: any) {
       setEventError(e?.message ?? 'Не удалось создать событие');
@@ -1016,6 +1095,20 @@ export default function ProfileScreenWeb() {
             </View>
           )}
 
+          {(openParam === 'event' || openParam === 'article') ? (
+            <Text style={styles.hint}>Для этого действия нужен кабинет наставника.</Text>
+          ) : null}
+          <View style={styles.actionsRow}>
+            {studentApplication?.status === 'approved' ? (
+              <Pressable onPress={() => changeRole('tutor')} disabled={switchingRole}><Text style={styles.actionLink}>Кабинет наставника</Text></Pressable>
+            ) : studentApplication?.status === 'pending' ? (
+              <Text style={styles.hint}>Заявка наставника на модерации</Text>
+            ) : (
+              <Pressable onPress={openTutorApplication}><Text style={styles.actionLink}>{studentApplication?.status === 'rejected' ? 'Исправить заявку наставника' : 'Стать наставником'}</Text></Pressable>
+            )}
+          </View>
+          {studentApplication?.reason ? <Text style={styles.hint}>{studentApplication.reason}</Text> : null}
+          {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
           {accountActions}
         </View>
 
@@ -1165,7 +1258,7 @@ export default function ProfileScreenWeb() {
                   onPress={() => { if (isPendingTutor) return; setArticleSubmitted(false); openNewArticleModal(); }}
                   disabled={isPendingTutor}
                 >
-                  <Text style={[styles.actionLink, isPendingTutor && styles.actionLinkDisabled]}>Создать статью</Text>
+                  <Text style={[styles.actionLink, isPendingTutor && styles.actionLinkDisabled]}>Предложить статью</Text>
                 </Pressable>
               </View>
             </View>
@@ -1173,7 +1266,10 @@ export default function ProfileScreenWeb() {
           </View>
         )}
 
-        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Расписание встреч</Text>
+        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Расписание встреч · UTC</Text>
+        {slots.some(slot => slot.status === 'booked' && slot.paymentStatus === 'pending') ? (
+          <Text style={styles.hint}>Неоплаченный слот освободится после подтверждения отказа или отмены платежа в ЮKassa.</Text>
+        ) : null}
         {slots.length === 0 ? <Text style={styles.emptyText}>Слотов пока нет</Text> : groupSlotsByDate(slots).map((group) => (
           <View key={group.date} style={styles.slotDateGroup}>
             <Text style={styles.slotDateLabel}>{formatSlotDateLabel(group.date)}</Text>
@@ -1196,6 +1292,10 @@ export default function ProfileScreenWeb() {
             <Text style={[styles.addSlotLink, styles.mobileChipText, isPendingTutor && styles.actionLinkDisabled]}>Создать событие</Text>
           </Pressable>
         </> : null}
+        <Pressable onPress={() => changeRole('student')} disabled={switchingRole}>
+          <Text style={styles.actionLink}>Кабинет ученика</Text>
+        </Pressable>
+        {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
         {accountActions}
       </View>
 
@@ -1214,9 +1314,13 @@ export default function ProfileScreenWeb() {
               <FieldWithPlus label="Телеграм *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" placeholder="Телеграм без @" />
               <FieldWithPlus label="Доп. информация" value={bio} onChangeText={setBio} multiline />
               <FieldWithPlus label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
-              {hourlyRate && Number(hourlyRate) > 0 ? (
-                <Text style={styles.hint}>Комиссия 10% — вы получите {Math.round(Number(hourlyRate) * 0.9)} Р</Text>
-              ) : null}
+              {commission && Number(hourlyRate.replace(',', '.')) > 0 ? (() => {
+                const amount = Number(hourlyRate.replace(',', '.'));
+                const fee = amount >= commission.minimum ? Math.round(amount * commission.rate) / 100 : 0;
+                const rub = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+                return <Text style={styles.hint}>{fee ? `Комиссия ${commission.rate}% · ${rub(fee)}. Вы получите ${rub(amount - fee)}.`
+                  : commission.rate === 0 ? `Вы получите ${rub(amount)}. Комиссия 0%.` : `Вы получите ${rub(amount)}. Комиссия применяется от ${rub(commission.minimum)}.`}</Text>;
+              })() : null}
               {/* Без этого поля специализация наставника никогда не устанавливалась
                   и не менялась после регистрации — наставник навсегда выпадал из
                   всех фильтров рубрикатора на /explore. */}
@@ -1277,12 +1381,12 @@ export default function ProfileScreenWeb() {
       {renderWithdrawFailedModal()}
 
       {/* ─── Добавить событие ─────────────────────────────────────────── */}
-      <Modal transparent animationType="fade" visible={newEventModalVisible} onRequestClose={() => setNewEventModalVisible(false)}>
-        <Pressable style={styles.overlay} onPress={() => setNewEventModalVisible(false)}>
+      <Modal transparent animationType="fade" visible={newEventModalVisible} onRequestClose={closeNewEventForm}>
+        <Pressable style={styles.overlay} onPress={closeNewEventForm}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
               <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Добавить событие</Text>
-              <Pressable onPress={() => setNewEventModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
+              <Pressable onPress={closeNewEventForm}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
             <ScrollView style={[styles.slotsModalScroll, { maxHeight: modalScrollMaxHeight }]}>
               <FieldWithPlus
@@ -1309,7 +1413,11 @@ export default function ProfileScreenWeb() {
                 pickerId="new-event-time" openPickerId={openPickerId} onOpenPicker={setOpenPickerId}
               />
               <FieldWithPlus label="Стоимость участия" value={eventPrice} onChangeText={setEventPrice} keyboardType="numeric" />
+              {eventPriceInvalid ? <Text style={styles.errorText}>Стоимость должна быть не меньше 0 ₽.</Text> : null}
               <FieldWithPlus label="Максимальное количество участников" value={eventMax} onChangeText={setEventMax} keyboardType="numeric" />
+              {eventCapacityInvalid ? <Text style={styles.errorText}>Введите целое число от 1 до 100.</Text> : null}
+              <Text style={styles.hint}>Дата и время события вводятся по часовому поясу вашего устройства.</Text>
+              {eventError ? <Text style={styles.errorText}>{eventError}</Text> : null}
               {/* Без выбора формата событие никогда не получало category — не
                   попадало ни под один фильтр на /events, кроме "Все". */}
               <Text style={styles.fieldLabel}>Формат</Text>
@@ -1337,9 +1445,9 @@ export default function ProfileScreenWeb() {
               </Pressable>
             </ScrollView>
             <View style={styles.modalFooterRow}>
-              <Pressable onPress={() => setNewEventModalVisible(false)}><Text style={styles.modalCancelText}>Отменить</Text></Pressable>
-              <Pressable onPress={handleCreateEvent} disabled={creatingEvent}>
-                <Text style={styles.modalSaveText}>{creatingEvent ? 'Создаём…' : 'Сохранить'}</Text>
+              <Pressable onPress={closeNewEventForm}><Text style={styles.modalCancelText}>Отменить</Text></Pressable>
+              <Pressable onPress={handleCreateEvent} disabled={creatingEvent || eventPriceInvalid || eventCapacityInvalid}>
+                <Text style={styles.modalSaveText}>{creatingEvent ? 'Отправляем…' : 'Отправить на модерацию'}</Text>
               </Pressable>
             </View>
           </Pressable>
@@ -1351,10 +1459,10 @@ export default function ProfileScreenWeb() {
         <Pressable style={styles.overlay} onPress={() => setEventCreated(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
-              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Событие создано!</Text>
+              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Событие на модерации</Text>
               <Pressable onPress={() => setEventCreated(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
-            <Text style={styles.withdrawMessage}>Событие опубликовано и уже доступно для записи.</Text>
+            <Text style={styles.withdrawMessage}>Статус заявки и карточка доступны в «Моих записях». В афише событие появится после одобрения.</Text>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1383,10 +1491,11 @@ export default function ProfileScreenWeb() {
         <Pressable style={styles.overlay} onPress={() => setNewArticleModalVisible(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
-              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Новая статья</Text>
+              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Предложить статью</Text>
               <Pressable onPress={() => setNewArticleModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
             <ScrollView style={[styles.slotsModalScroll, { maxHeight: modalScrollMaxHeight }]}>
+              <Text style={styles.hint}>Опишите идею материала. Заявку рассмотрит редакция и свяжется с вами, чтобы обсудить текст и публикацию.</Text>
               <FieldWithPlus label="Заголовок" value={articleTitle} onChangeText={setArticleTitle} />
 
               <Text style={styles.fieldLabel}>Обложка</Text>

@@ -139,6 +139,12 @@ const MAX_CARDS = 1;
  * Body: {} или { provider: "yookassa" }. Пользователь вводит карту на странице YooKassa.
  * Ответ: { success, data: { confirmationUrl, attachmentId, yookassaPaymentId } }.
  */
+export async function getPendingCardBinding(): Promise<{ status: string; confirmationUrl?: string }> {
+  const response = await fetch(`${endpoints.studentPaymentMethods}/pending`, { headers: await authHeaders() });
+  if (!response.ok) throw new Error('Не удалось проверить привязку карты');
+  return response.json();
+}
+
 export async function bindPaymentMethod(body?: { provider?: string }): Promise<{
   confirmationUrl: string;
   attachmentId?: string;

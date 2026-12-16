@@ -14,7 +14,7 @@ import { PromoBanner } from '@/components/web/promo-banner';
 import { SiteFooter } from '@/components/web/site-footer';
 import { SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 import { API_BASE, endpoints } from '@/constants/env';
-import { getAuthRole, getAuthToken } from '@/lib/auth';
+import { getAuthToken } from '@/lib/auth';
 import { parseFeedItems } from '@/lib/event-feed';
 import { preventOrphanLastWord } from '@/lib/typography';
 
@@ -103,8 +103,8 @@ export default function EventsScreenWeb() {
   // статью" там же), а не на анкету регистрации наставника — она нужна
   // только тем, кто ещё не наставник.
   async function handleCreateEventPress() {
-    const [token, role] = await Promise.all([getAuthToken(), getAuthRole()]);
-    router.push(creatorEntryPath('event', Boolean(token) && role === 'tutor') as any);
+    const token = await getAuthToken();
+    router.push(creatorEntryPath('event', Boolean(token)) as any);
   }
 
   const fetchRegisteredIds = useCallback(async (): Promise<Set<string>> => {
@@ -355,7 +355,14 @@ export default function EventsScreenWeb() {
             </Pressable>
           </View>
         ) : filtered.length === 0 ? (
-          <View style={styles.centered}><Text style={styles.emptyText}>Событий пока нет</Text></View>
+          <View style={styles.centered}>
+            <Text style={styles.emptyText}>{activeTag || activeFormat ? 'По этому фильтру событий пока нет' : 'Событий пока нет'}</Text>
+            {activeTag || activeFormat || formatParam ? (
+              <Pressable style={styles.retryButton} onPress={() => router.replace('/events')}>
+                <Text style={styles.retryButtonText}>Сбросить фильтр</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : isMobile ? (
           <View style={styles.mobileList}>
             {filtered.map((item) => (

@@ -81,7 +81,7 @@ export default function ForgotPasswordScreenWeb() {
       <View style={[styles.page, { pointerEvents: 'box-none' }]}>
         <View style={styles.card}>
           <View style={styles.headerRow}>
-            <Text style={styles.title}>Авторизация</Text>
+            <Text style={styles.title}>Восстановление пароля</Text>
             <Pressable onPress={handleClose}><Text style={styles.close}>✕</Text></Pressable>
           </View>
 

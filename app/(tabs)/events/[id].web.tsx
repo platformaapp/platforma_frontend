@@ -1,3 +1,6 @@
+import { accountEventPath, EVENT_PUBLICATION_LABELS, type EventPublication } from '@/lib/event-publication';
+import { authedFetch } from '@/lib/authed-fetch';
+import { withAuthRedirect } from '@/lib/creator-entry';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { publicMediaUrl } from '@/lib/public-media';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
@@ -40,6 +43,13 @@ function resolveUrl(url: unknown): string | null {
 
 type EventDetail = {
   category?: string | null;
+  publication?: EventPublication;
+  moderationComment?: string;
+  isPublic: boolean;
+  isOwner: boolean;
+  canJoin: boolean;
+  registeredCount: number;
+  durationMinutes: number;
   slug?: string;
   meta_title?: string | null;
   meta_description?: string | null;
@@ -95,6 +105,13 @@ function normalizeEvent(raw: Record<string, unknown>): EventDetail {
 
   return {
     id: String(r.id ?? ''),
+    publication: r.publication as EventPublication | undefined,
+    moderationComment: r.admin_moderation_comment as string | undefined,
+    isPublic: r.is_public !== false,
+    isOwner: r.is_owner === true,
+    canJoin: r.can_join === true,
+    registeredCount: Number(r.registered_count ?? 0),
+    durationMinutes: Number(r.duration_minutes) || 60,
     slug: typeof r.slug === 'string' ? r.slug : undefined,
     title: String(r.title ?? ''),
     meta_title: r.meta_title as string, meta_description: r.meta_description as string,
@@ -143,7 +160,7 @@ function formatDatetime(iso?: string): string {
 }
 
 function formatPrice(price?: number): string {
-  if (price == null) return 'Бесплатно';
+  if (!price) return 'Бесплатно';
   return `${price.toLocaleString('ru-RU')} Р`;
 }
 
@@ -165,11 +182,13 @@ function stripLeadingZeroTime(t: string): string {
  * логика продублирована из нативного экрана, а не вынесена в общий хук,
  * чтобы не рисковать регрессией в уже работающей нативной оплате.
  */
-export default function EventDetailScreenWeb() {
+export default function EventDetailScreenWeb({ accountEventId }: { accountEventId?: string } = {}) {
   const router = useRouter();
   const isMobile = useIsMobileWeb();
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
-  const identifier = publicId(routeId);
+  const identifier = accountEventId ?? publicId(routeId);
+  const [revision, setRevision] = useState(0);
+  const [actionBusy, setActionBusy] = useState(false);
   const [event, setEvent] = useState<EventDetail | null>(null);
   const id = event?.id || identifier;
   const [loading, setLoading] = useState(true);
@@ -219,8 +238,15 @@ export default function EventDetailScreenWeb() {
     (async () => {
       try {
         setLoading(true);
+        setError('');
         const token = await getAuthToken();
-        const res = await fetch(`${endpoints.events}/${encodeURIComponent(identifier)}`, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+        if (!active) return;
+        if (accountEventId && !token) {
+          router.replace(withAuthRedirect('/login', accountEventPath(accountEventId)) as any);
+          return;
+        }
+        const path = `${endpoints.events}/${accountEventId ? 'my/' : ''}${encodeURIComponent(identifier)}`;
+        const res = token ? await authedFetch(path) : await fetch(path);
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           if (active) setError(body?.message ?? body?.error ?? `Не удалось загрузить событие (${res.status})`);
@@ -230,7 +256,7 @@ export default function EventDetailScreenWeb() {
         const normalized = normalizeEvent(data);
         if (active) {
           setEvent(normalized);
-          if (normalized.slug && routeId !== normalized.slug) router.replace(eventPath(normalized) as any);
+          if (!accountEventId && normalized.isPublic && normalized.slug && routeId !== normalized.slug) router.replace(eventPath(normalized) as any);
         }
 
         // API события отдаёт для наставника только bio (полный текст) и не
@@ -254,7 +280,7 @@ export default function EventDetailScreenWeb() {
       }
     })();
     return () => { active = false; };
-  }, [identifier]);
+  }, [identifier, accountEventId, revision, routeId, router]);
 
   // "Окей, что ещё" — 3 последних события (по ленте, из неё же берутся
   // карточки на /events), кроме текущего.
@@ -286,7 +312,7 @@ export default function EventDetailScreenWeb() {
   }, [id]);
 
   async function handleRegister() {
-    if (!event || isRegistering) return;
+    if (!event || isRegistering || !event.isPublic) return;
     setIsRegistering(true);
     setRegisterError('');
     try {
@@ -341,7 +367,7 @@ export default function EventDetailScreenWeb() {
       if (res.status === 404 || res.status === 405) {
         res = await fetch(`${endpoints.events}/${event.id}/unregister`, { method: 'POST', headers });
       }
-      if (!res.ok && res.status !== 404) {
+      if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.message ?? `Не удалось отменить запись (${res.status})`);
       }
@@ -357,7 +383,7 @@ export default function EventDetailScreenWeb() {
 
   async function handleShare() {
     const w = (globalThis as any).window;
-    if (w) await Clipboard.setStringAsync(w.location.href);
+    if (w && event?.isPublic) await Clipboard.setStringAsync(new URL(eventPath(event), w.location.origin).href);
     setShareCopied(true);
     setTimeout(() => setShareCopied(false), 2000);
   }
@@ -430,8 +456,15 @@ export default function EventDetailScreenWeb() {
     if (!event.hasPaidRegistrations) {
       if (editTitle.trim()) patch.title = editTitle.trim();
       if (editDescription.trim()) patch.description = editDescription.trim();
-      patch.price = editPrice ? parseInt(editPrice, 10) || 0 : 0;
-      if (editMaxParticipants) patch.max_participants = Math.max(1, parseInt(editMaxParticipants, 10) || 30);
+      const price = Number(editPrice.trim().replace(',', '.'));
+      const capacity = Number(editMaxParticipants.trim());
+      if (!Number.isFinite(price) || price < 0) { setEditStatus('Стоимость должна быть не меньше 0 ₽'); return; }
+      if (editMaxParticipants && (!Number.isInteger(capacity) || capacity < 1 || capacity > 100)) {
+        setEditStatus('Введите целое число участников от 1 до 100');
+        return;
+      }
+      if (price !== event.price) patch.price = price;
+      if (editMaxParticipants && capacity !== event.maxParticipants) patch.max_participants = capacity;
       if (editDate && editTimeStr) {
         const m = editTimeStr.trim().match(/^(\d{1,2}):(\d{2})/);
         if (!m) { setEditStatus('Неверный формат времени'); return; }
@@ -439,7 +472,11 @@ export default function EventDetailScreenWeb() {
         const min = parseInt(m[2], 10);
         if (h < 0 || h > 23 || min < 0 || min > 59) { setEditStatus('Неверный формат времени'); return; }
         const start = new Date(editDate.getFullYear(), editDate.getMonth(), editDate.getDate(), h, min, 0);
-        patch.datetime_start = start.toISOString();
+        if (start.getTime() !== new Date(event.datetimeStart ?? '').getTime()) {
+          if (start.getTime() <= Date.now()) { setEditStatus('Выберите будущую дату'); return; }
+          patch.datetime_start = start.toISOString();
+          patch.datetime_end = new Date(start.getTime() + event.durationMinutes * 60_000).toISOString();
+        }
       }
     }
 
@@ -485,16 +522,70 @@ export default function EventDetailScreenWeb() {
     }
   }
 
-  const isOwnEvent = currentUserId != null && event?.mentor?.id === currentUserId;
+  const isOwnEvent = event?.isOwner || (currentUserId != null && event?.mentor?.id === currentUserId);
   // Прошедшее событие нельзя ни редактировать/отменить (организатор), ни
   // отменить запись на него (участник) — действие уже неактуально.
   const isPastEvent = !!event?.datetimeStart && new Date(event.datetimeStart).getTime() < Date.now();
+
+  async function manageEvent(action: 'submit-review' | 'withdraw-review' | 'copy' | 'join') {
+    if (!event || actionBusy) return;
+    setActionBusy(true);
+    setRegisterError('');
+    try {
+      const res = await authedFetch(`${endpoints.events}/${event.id}/${action}`, {
+        method: action === 'join' ? 'GET' : 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Не удалось выполнить действие');
+      if (action === 'join') {
+        if (typeof data.join_url !== 'string' || !/^https?:\/\//.test(data.join_url)) throw new Error('Ссылка для подключения недоступна');
+        window.location.assign(data.join_url);
+      } else if (action === 'copy') {
+        router.replace(accountEventPath(data.id) as any);
+      } else {
+        setRevision(value => value + 1);
+      }
+    } catch (error) {
+      setRegisterError(error instanceof Error ? error.message : 'Не удалось выполнить действие');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  const publication = event?.publication;
+  function ownerActions(mobile: boolean) {
+    const actionStyle = mobile ? styles.chipButtonText : styles.actionLink;
+    const editAllowed = publication !== 'cancelled' && (!isPastEvent || publication === 'draft' || publication === 'rejected');
+    return (
+      <>
+        {editAllowed ? <Pressable style={mobile ? styles.chipButton : undefined} onPress={openEditModal}>
+          <Text style={actionStyle}>{publication === 'draft' ? 'Продолжить редактирование' : 'Редактировать событие'}</Text>
+        </Pressable> : null}
+        {publication === 'pending' ? <Pressable onPress={() => manageEvent('withdraw-review')} disabled={actionBusy}>
+          <Text style={actionStyle}>Отозвать заявку</Text>
+        </Pressable> : null}
+        {publication === 'rejected' || publication === 'draft' ? <Pressable onPress={() => manageEvent('submit-review')} disabled={actionBusy}>
+          <Text style={actionStyle}>Отправить на модерацию</Text>
+        </Pressable> : null}
+        {editAllowed && publication !== 'pending' && publication !== 'draft' && publication !== 'rejected' ? <Pressable style={mobile ? styles.chipButton : undefined} onPress={() => setDeleteStep('confirm')}>
+          <Text style={actionStyle}>Отменить событие</Text>
+        </Pressable> : null}
+        {publication === 'cancelled' ? <Pressable onPress={() => manageEvent('copy')} disabled={actionBusy}>
+          <Text style={actionStyle}>Создать копию</Text>
+        </Pressable> : null}
+        {event?.canJoin && (event.isPublic || event.registeredCount > 0) && publication !== 'cancelled' ? <Pressable onPress={() => manageEvent('join')} disabled={actionBusy}>
+          <Text style={actionStyle}>Открыть видео</Text>
+        </Pressable> : null}
+      </>
+    );
+  }
 
   const metadataRow = event ? (
     <View style={styles.eventMetaRow}>
       <View style={styles.eventMetaGroup}>
         <Text style={styles.eventFormatText}>{formatDatetime(event.datetimeStart)}</Text>
         <Text style={styles.eventFormatText}>{formatPrice(event.price)}</Text>
+        {publication ? <Text style={styles.eventFormatText}>{EVENT_PUBLICATION_LABELS[publication]}</Text> : null}
       </View>
       {event.format ? (
         <Pressable {...({ href: eventFilterPath('format', event.format), dataSet: { textLink: 'true' } } as any)}>
@@ -606,7 +697,7 @@ export default function EventDetailScreenWeb() {
 
   return (
     <SiteShell>
-      {headElement}
+      {accountEventId ? <Head><title>Событие · Мои записи · p(34)</title><meta name="robots" content="noindex,nofollow" /></Head> : headElement}
       <ScrollView contentContainerStyle={[styles.scrollContent, isMobile && styles.scrollContentMobile]}>
       <View style={[styles.pageContent, isMobile && styles.pageContentMobile]}>
         {loading ? (
@@ -617,6 +708,7 @@ export default function EventDetailScreenWeb() {
           <View>
             <Text style={[styles.title, styles.titleMobile]}>{formatEventTitle(event.title)}</Text>
             {metadataRow}
+            {event.moderationComment ? <Text style={styles.description}>{event.moderationComment}</Text> : null}
             {event.coverUrl ? <Image source={{ uri: event.coverUrl }} style={styles.mobileThumb} accessibilityLabel={event.cover_alt || event.title} resizeMode="cover" /> : null}
 
             {event.description ? <Text style={styles.description}>{parseInlineMarkdown(event.description)}</Text> : null}
@@ -624,16 +716,7 @@ export default function EventDetailScreenWeb() {
             {registerError ? <Text style={styles.errorText}>{registerError}</Text> : null}
 
             {isOwnEvent ? (
-              isPastEvent ? null : (
-                <>
-                  <Pressable style={styles.chipButton} onPress={openEditModal}>
-                    <Text style={styles.chipButtonText}>Редактировать событие</Text>
-                  </Pressable>
-                  <Pressable style={styles.chipButton} onPress={() => setDeleteStep('confirm')}>
-                    <Text style={styles.chipButtonText}>Отменить событие</Text>
-                  </Pressable>
-                </>
-              )
+              ownerActions(true)
             ) : (
               <>
                 {event.isRegistered ? (
@@ -643,7 +726,7 @@ export default function EventDetailScreenWeb() {
                     </Pressable>
                   )
                 ) : (
-                  <Pressable style={[styles.chipButton, isRegistering && styles.btnDisabled]} onPress={handleRegister} disabled={isRegistering}>
+                  <Pressable style={[styles.chipButton, isRegistering && styles.btnDisabled]} onPress={handleRegister} disabled={isRegistering || !event.isPublic}>
                     <Text style={styles.chipButtonText}>{isRegistering ? 'Регистрируем…' : 'Зарегистрироваться'}</Text>
                   </Pressable>
                 )}
@@ -664,22 +747,14 @@ export default function EventDetailScreenWeb() {
             <View style={styles.leftCol}>
               <Text style={styles.title}>{formatEventTitle(event.title)}</Text>
               {metadataRow}
+            {event.moderationComment ? <Text style={styles.description}>{event.moderationComment}</Text> : null}
               {event.description ? <Text style={styles.description}>{parseInlineMarkdown(event.description)}</Text> : null}
 
               {registerError ? <Text style={styles.errorText}>{registerError}</Text> : null}
 
               <View style={styles.actionsRow}>
                 {isOwnEvent ? (
-                  isPastEvent ? null : (
-                    <>
-                      <Pressable onPress={openEditModal}>
-                        <Text style={styles.actionLink}>Редактировать событие</Text>
-                      </Pressable>
-                      <Pressable onPress={() => setDeleteStep('confirm')}>
-                        <Text style={styles.actionLink}>Отменить событие</Text>
-                      </Pressable>
-                    </>
-                  )
+                  ownerActions(false)
                 ) : (
                   <>
                     {event.isRegistered ? (
@@ -689,11 +764,11 @@ export default function EventDetailScreenWeb() {
                         </Pressable>
                       )
                     ) : (
-                      <Pressable style={styles.actionLinkWrapper} onPress={handleRegister} disabled={isRegistering}>
+                      <Pressable style={styles.actionLinkWrapper} onPress={handleRegister} disabled={isRegistering || !event.isPublic}>
                         <Text style={[styles.actionLink, isRegistering && styles.actionLinkDisabled]}>{isRegistering ? 'Регистрируем…' : 'Зарегистрироваться'}</Text>
                       </Pressable>
                     )}
-                    <Pressable style={styles.actionLinkWrapper} onPress={handleShare}>
+                    <Pressable style={styles.actionLinkWrapper} onPress={handleShare} disabled={!event.isPublic}>
                       <Text style={styles.actionLink}>{shareCopied ? 'Ссылка скопирована' : 'Поделиться'}</Text>
                     </Pressable>
                   </>
@@ -755,7 +830,7 @@ export default function EventDetailScreenWeb() {
               <Text style={styles.cancelCloseText}>✕</Text>
             </Pressable>
             <Text style={styles.cancelModalTitle}>Вы действительно хотите отменить событие?</Text>
-            <Text style={styles.cancelModalText}>Все зарегистрированные участники будут уведомлены об отмене. Действие необратимо.</Text>
+            <Text style={styles.cancelModalText}>Участники получат уведомление. Если есть платежи, потребуется помощь поддержки с возвратом.</Text>
             {deleteError ? <Text style={styles.errorText}>{deleteError}</Text> : null}
             <View style={styles.cancelModalActions}>
               <Pressable onPress={() => setDeleteStep('none')}>

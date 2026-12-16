@@ -204,7 +204,7 @@ export default function EventsScreen() {
                 <Text style={styles.footerTime}>{formatEventTime(item.datetimeStart)}</Text>
                 {typeof item.price === 'number' ? (
                   <View style={styles.priceContainer}>
-                    <Text style={styles.footerPrice}>{item.price.toLocaleString('ru-RU')} Р</Text>
+                    <Text style={styles.footerPrice}>{item.price === 0 ? 'Бесплатно' : item.price.toLocaleString('ru-RU') + ' ₽'}</Text>
                   </View>
                 ) : null}
               </View>

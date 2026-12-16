@@ -75,7 +75,7 @@ export function formatDateInput(value: string): string {
  */
 export function slotDateTimeMs(date: string, time: string): number {
   const normalizedTime = time.split(':').length >= 3 ? time : `${time}:00`;
-  return new Date(`${date}T${normalizedTime}`).getTime();
+  return new Date(`${date}T${normalizedTime}Z`).getTime();
 }
 
 /** Форматирует ввод при наборе: 2000 → 20:00 */

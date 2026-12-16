@@ -201,6 +201,7 @@ function formatDatetime(iso?: string): string {
 
 function formatPrice(price?: number): string {
   if (price == null) return '';
+  if (price === 0) return 'Бесплатно';
   return `${price.toLocaleString('ru-RU')} Р`;
 }
 

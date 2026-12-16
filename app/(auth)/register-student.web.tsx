@@ -1,6 +1,7 @@
+import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Circle, Path, Svg } from 'react-native-svg';
@@ -27,6 +28,8 @@ function translateAuthError(message: string): string {
 
 export default function RegisterStudentScreenWeb() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const returnTo = safeAuthRedirect(redirect);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -121,7 +124,7 @@ export default function RegisterStudentScreenWeb() {
           const translated = translateAuthError(errorMessage);
           if (lowerMessage.includes('already registered') || lowerMessage.includes('уже зарегистрирован')) {
             Alert.alert('Аккаунт уже существует', translated, [
-              { text: 'Войти', onPress: () => router.replace('/login?showLogin=1' as any) },
+              { text: 'Войти', onPress: () => router.replace(withAuthRedirect('/login?showLogin=1', returnTo) as any) },
               { text: 'Отмена', style: 'cancel' },
             ]);
           } else if (lowerMessage.includes('email') || lowerMessage.includes('почта')) {
@@ -176,7 +179,8 @@ export default function RegisterStudentScreenWeb() {
         } catch { /* ignore */ }
       }
 
-      router.push('/registration-complete');
+      if (returnTo) router.replace(returnTo as any);
+      else router.push('/registration-complete');
     } catch (e: any) {
       const translatedMsg = translateAuthError(e?.message ?? '');
       setGeneralError(translatedMsg || 'Неизвестная ошибка');

@@ -20,6 +20,8 @@ import { authedFetch } from '@/lib/authed-fetch';
 // --- Типы ---
 
 export interface TutorProfile {
+  consultationCommissionRate?: number;
+  consultationCommissionMinimum?: number;
   id?: string;
   email?: string;
   fullName?: string;

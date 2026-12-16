@@ -1,3 +1,4 @@
+import { submitTutorApplication } from '@/lib/api/tutor-application';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,7 +17,7 @@ const ABOUT_LIMIT = 400;
 
 export default function RegisterTutorStep2ScreenWeb() {
   const router = useRouter();
-  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const { redirect, existing } = useLocalSearchParams<{ redirect?: string; existing?: string }>();
   const returnTo = safeAuthRedirect(redirect);
   const [shortBio, setShortBio] = useState('');
   const [about, setAbout] = useState('');
@@ -58,14 +59,22 @@ export default function RegisterTutorStep2ScreenWeb() {
       let avatarUrl: string | undefined;
       if (avatarUri) avatarUrl = await uploadEventImage(avatarUri);
 
-      await updateTutorProfile({
+      const details = {
         shortBio: shortBio.trim() || undefined,
         bio: about.trim() || undefined,
         hourlyRate: rateValue,
         groupMeetings: groupMeetings.trim() || undefined,
         specialization: specialization?.trim(),
         avatarUrl,
-      });
+      };
+      if (existing === '1') {
+        await submitTutorApplication({
+          ...details, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
+          specialization: specialization!.trim(), groupMeetings: groupMeetings.trim(),
+        });
+      } else {
+        await updateTutorProfile(details);
+      }
 
       router.replace(withAuthRedirect('/tutor-application-sent', returnTo) as any);
     } catch (e: any) {
@@ -83,7 +92,7 @@ export default function RegisterTutorStep2ScreenWeb() {
       <View style={[styles.page, { pointerEvents: 'box-none' }]}>
         <View style={styles.card}>
           <View style={styles.headerRow}>
-            <Text style={styles.title}>Регистрация наставника</Text>
+            <Text style={styles.title}>{existing === '1' ? 'Заявка наставника' : 'Регистрация наставника'}</Text>
             <Pressable onPress={handleClose}><Text style={styles.close}>✕</Text></Pressable>
           </View>
 
@@ -104,7 +113,7 @@ export default function RegisterTutorStep2ScreenWeb() {
             />
 
             <PlusField label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
-            {rateValue > 0 ? <Text style={styles.hint}>Комиссия 10% — вы получите {Math.round(rateValue * 0.9)} Р</Text> : null}
+            {rateValue > 0 ? <Text style={styles.hint}>Комиссия применяется к консультациям стоимостью от 100 ₽.</Text> : null}
 
             <PlusField label="Собираете ли вы групповые встречи? Как часто?" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
 

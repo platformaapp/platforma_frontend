@@ -1,3 +1,4 @@
+import { withAuthRedirect } from '@/lib/creator-entry';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { publicId } from '@/lib/public-paths';
@@ -41,6 +42,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
   const [mentorName, setMentorName] = useState('');
   const [mentorPrice, setMentorPrice] = useState('');
   const [slots, setSlots] = useState<SlotItem[]>([]);
+  const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<SlotItem | null>(null);
@@ -62,7 +64,13 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
     (async () => {
       try {
         const token = await getAuthToken();
-        if (!token) { onClose(); router.push('/login' as any); return; }
+        if (!active) return;
+        if (!token) {
+          onClose();
+          router.push(withAuthRedirect('/login', `/explore/${encodeURIComponent(tutorId)}?book=1`) as any);
+          return;
+        }
+        setAuthorized(true);
 
         const [authList, publicList] = await Promise.all([getPublicTutorList(), getPublicTutors()]);
         const tutor = authList.find((t) => t.id === publicId(tutorId) || t.mentorSlug === tutorId) ?? publicList.find((t) => t.id === publicId(tutorId) || t.mentorSlug === tutorId);
@@ -92,7 +100,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
         if (active) setLoading(false);
       }
     })();
-    return () => { active = false; };
+    return () => { active = false; setAuthorized(false); };
     // onClose/router нарочно не в зависимостях: onClose обычно инлайновая
     // стрелочная функция родителя (новая на каждый рендер) — включи её
     // сюда, и эффект перезапускался бы на каждый ре-рендер родителя, а не
@@ -139,8 +147,20 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
     }
   }
 
+  function handleBackOrClose() {
+    if (isBooking) return;
+    if (step === 'confirm') {
+      setStep('pick');
+      return;
+    }
+    onClose();
+  }
+
+  const selectedLocalTime = selected ? new Date(slotDateTimeMs(selected.rawDate, selected.time))
+    .toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '';
+
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+    <Modal transparent visible={visible && authorized} animationType="fade" onRequestClose={handleBackOrClose}>
       <ScrollView style={styles.root} contentContainerStyle={styles.backdrop}>
         <View style={[styles.modalCard, isMobile && styles.modalCardMobile]}>
           {/* Заголовок и ✕ — flex-ряд (не absolute + паддинг-компенсация,
@@ -153,7 +173,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             {step === 'pick' ? (
               <View style={styles.modalHeaderTextCol}>
                 <Text style={[styles.title, isMobile && styles.titleMobile]}>{mentorName || 'Наставник'}</Text>
-                <Text style={styles.subtitle}>Запись на встречу</Text>
+                <Text style={styles.subtitle}>Запись на встречу · время в UTC</Text>
                 {mentorPrice ? <Text style={styles.price}>Стоимость консультации: {mentorPrice} в час</Text> : null}
               </View>
             ) : (
@@ -164,7 +184,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
                   : 'Запись подтверждена'}
               </Text>
             )}
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Pressable onPress={handleBackOrClose} hitSlop={8}>
               <Text style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
@@ -177,7 +197,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             <View style={styles.successBody}>
               <Text style={styles.successText}>{step === 'pending'
                 ? 'Платёж обрабатывается. Проверьте «Мои записи» перед повторной оплатой.'
-                : selected?.price === 0 ? 'Вы записаны на бесплатную встречу.' : 'Встреча оплачена.'}</Text>
+                : Number(selected?.price) === 0 ? 'Вы записаны на бесплатную встречу.' : 'Встреча оплачена.'}</Text>
             </View>
           ) : step === 'failed' ? (
             <View style={styles.failedBody}>
@@ -188,12 +208,20 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             <View>
               <View style={styles.confirmRow}>
                 <Text style={styles.confirmMentorName}>{mentorName || 'Наставник'}</Text>
-                <Text style={styles.confirmDate}>{formatDateHeading(selected.rawDate)}, {selected.time}</Text>
+                <Text style={styles.confirmDate}>{formatDateHeading(selected.rawDate)}, {selected.time} UTC</Text>
               </View>
-              {selected.price != null ? <Text style={styles.confirmPrice}>{selected.price.toLocaleString('ru-RU')} Р</Text> : null}
+              {selected.price != null ? <Text style={styles.confirmPrice}>{Number(selected.price) === 0 ? 'Бесплатно' : Number(selected.price).toLocaleString('ru-RU') + ' ₽'}</Text> : null}
 
+              <Text style={styles.subtitle}>Ваше местное время · {selectedLocalTime}</Text>
+              <Text style={styles.subtitle}>60 минут · индивидуальная видеовстреча</Text>
+              <Text style={styles.subtitle}>После подтверждения ссылка появится в разделе «Мои записи» → «Встречи».</Text>
+              <Text style={styles.subtitle}>При отмене за 24 часа или раньше оплата возвращается. При более поздней отмене возврата нет.</Text>
+
+              <Pressable onPress={handleBackOrClose} disabled={isBooking}>
+                <Text style={styles.payLink}>Назад к расписанию</Text>
+              </Pressable>
               <Pressable style={styles.payLinkSpacing} onPress={handleBook} disabled={isBooking}>
-                <Text style={[styles.payLink, isBooking && styles.payLinkDisabled]}>{isBooking ? 'Оформляем…' : selected.price === 0 ? 'Записаться' : 'Оплатить'}</Text>
+                <Text style={[styles.payLink, isBooking && styles.payLinkDisabled]}>{isBooking ? 'Оформляем…' : Number(selected.price) === 0 ? 'Записаться' : 'Оплатить'}</Text>
               </Pressable>
             </View>
           ) : groupedSlots.length === 0 ? (
