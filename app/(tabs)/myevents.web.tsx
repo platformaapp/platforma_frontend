@@ -225,14 +225,14 @@ export default function MyEventsScreenWeb() {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function check(id: string, attempts: number) {
-      const status = await checkSlotPayment(id).catch(() => 'pending');
+      const result = await checkSlotPayment(id).catch(() => ({ status: 'pending' as const }));
       if (!active) return;
-      if (status === 'pending' && attempts > 1) {
+      if (result.status === 'pending' && attempts > 1) {
         timer = setTimeout(() => check(id, attempts - 1), 2500);
         return;
       }
-      setPaymentMessage(status === 'success' ? 'Встреча оплачена. Запись подтверждена.'
-        : status === 'failed' ? 'Оплата не прошла. Выберите слот заново.'
+      setPaymentMessage(result.status === 'success' ? 'Встреча оплачена. Запись подтверждена.'
+        : result.status === 'failed' ? result.message
         : 'Оплата пока не подтверждена. Обновите страницу через минуту.');
       void load();
     }
@@ -668,9 +668,9 @@ export default function MyEventsScreenWeb() {
                     <Pressable onPress={async () => {
                       const id = viewingBooking.paymentInfo!.payment_id!;
                       setViewingBooking(null);
-                      const result = await checkSlotPayment(id, true).catch(() => 'pending');
-                      setPaymentMessage(result === 'success' ? 'Встреча оплачена.' :
-                        result === 'failed' ? 'Оплата не прошла.' : 'Ожидаем подтверждения оплаты.');
+                      const result = await checkSlotPayment(id, true).catch(() => ({ status: 'pending' as const }));
+                      setPaymentMessage(result.status === 'success' ? 'Встреча оплачена.' :
+                        result.status === 'failed' ? result.message : 'Ожидаем подтверждения оплаты.');
                       void load();
                     }}>
                       <Text style={styles.modalCancelText}>Продолжить оплату</Text>

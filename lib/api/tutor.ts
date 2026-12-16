@@ -580,12 +580,16 @@ export async function bookTutorSlot(slotId: string) {
   const info = data?.paymentInfo;
   const status = info?.payment_status;
   if (status === 'success' || status === 'not_required') return { status: 'confirmed' } as const;
-  if (['failed', 'canceled', 'cancelled'].includes(status)) throw new Error('Оплата отклонена. Попробуйте ещё раз.');
+  if (['failed', 'canceled', 'cancelled'].includes(status)) {
+    throw new Error(info.error_message || 'Оплата отклонена. Попробуйте другой способ оплаты.');
+  }
   if (info?.confirmation_url) return { status: 'redirect', url: String(info.confirmation_url), id: info.payment_id } as const;
   return { status: 'pending', id: info?.payment_id } as const;
 }
 
-export async function checkSlotPayment(id: string, resume = false): Promise<'success' | 'pending' | 'failed'> {
+type SlotPaymentResult = { status: 'success' | 'pending' } | { status: 'failed'; message: string };
+
+export async function checkSlotPayment(id: string, resume = false): Promise<SlotPaymentResult> {
   const res = await authedFetch(`${endpoints.studentPayments}/${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error('Не удалось проверить оплату');
   const { data } = await res.json();
@@ -593,6 +597,9 @@ export async function checkSlotPayment(id: string, resume = false): Promise<'suc
   if (resume && status === 'processing' && data.confirmation_url) {
     window.location.assign(data.confirmation_url);
   }
-  if (status === 'success' || status === 'paid') return 'success';
-  return ['failed', 'canceled', 'refunded'].includes(status) ? 'failed' : 'pending';
+  if (status === 'success' || status === 'paid') return { status: 'success' };
+  if (['failed', 'canceled', 'refunded'].includes(status)) {
+    return { status: 'failed', message: data.errorMessage || 'Оплата не прошла. Выберите время встречи и попробуйте ещё раз.' };
+  }
+  return { status: 'pending' };
 }

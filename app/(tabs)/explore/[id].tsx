@@ -264,9 +264,9 @@ export default function TutorCardScreen() {
         }
         await WebBrowser.openBrowserAsync(result.url);
       }
-      const status = result.id ? await checkSlotPayment(result.id) : 'pending';
-      if (status === 'success') setIsPaySuccess(true);
-      else if (status === 'failed') throw new Error('Оплата отклонена');
+      const payment = result.id ? await checkSlotPayment(result.id) : { status: 'pending' as const };
+      if (payment.status === 'success') setIsPaySuccess(true);
+      else if (payment.status === 'failed') throw new Error(payment.message);
       else Alert.alert('Платёж обрабатывается', 'Проверьте «Мои записи» перед повторной оплатой.');
     } catch (e: any) {
       const msg = e?.message ?? 'Не удалось оплатить встречу';

@@ -72,6 +72,11 @@ test('only successful or free bookings are confirmed', async () => {
   assert.equal((await tutor.bookTutorSlot('slot')).status, 'pending');
   response = reply({ paymentInfo: { payment_status: 'failed' } });
   await assert.rejects(tutor.bookTutorSlot('slot'), /отклонена/);
+  const message = 'На карте недостаточно средств. Попробуйте оплатить другой картой.';
+  response = reply({ paymentInfo: { payment_status: 'failed', error_message: message } });
+  await assert.rejects(tutor.bookTutorSlot('slot'), { message });
+  response = reply({ data: { status: 'failed', errorMessage: message } });
+  assert.deepEqual(await tutor.checkSlotPayment('payment'), { status: 'failed', message });
   response = reply({}, 409);
   await assert.rejects(tutor.bookTutorSlot('slot'), /занят/);
 });
