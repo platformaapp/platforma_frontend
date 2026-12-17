@@ -31,6 +31,12 @@
     }
   },
   "submit": {
+    "app-store": {
+      "ios": {
+        "ascAppId": "6803153966",
+        "appleTeamId": "468JPH789W"
+      }
+    },
     "production": {
       "ios": {
         "ascAppId": "6803153966",
