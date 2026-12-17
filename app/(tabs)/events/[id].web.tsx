@@ -1,3 +1,5 @@
+import { useTutorCommissionRate } from '@/hooks/use-tutor-commission-rate';
+import { commissionEstimate } from '@/lib/commission-estimate';
 import { accountEventPath, EVENT_PUBLICATION_LABELS, type EventPublication } from '@/lib/event-publication';
 import { authedFetch } from '@/lib/authed-fetch';
 import { withAuthRedirect } from '@/lib/creator-entry';
@@ -523,6 +525,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
   }
 
   const isOwnEvent = event?.isOwner || (currentUserId != null && event?.mentor?.id === currentUserId);
+  const commissionRate = useTutorCommissionRate(isOwnEvent && editOpen);
   // Прошедшее событие нельзя ни редактировать/отменить (организатор), ни
   // отменить запись на него (участник) — действие уже неактуально.
   const isPastEvent = !!event?.datetimeStart && new Date(event.datetimeStart).getTime() < Date.now();
@@ -938,10 +941,8 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
                     placeholder="0 — бесплатно"
                   />
                 )}
-                {editPrice && parseInt(editPrice, 10) > 0 ? (
-                  <Text style={styles.editCommissionText}>
-                    Комиссия 10% — вы получите {Math.round(parseInt(editPrice, 10) * 0.9)} Р
-                  </Text>
+                {commissionRate != null && Number(editPrice) > 0 ? (
+                  <Text style={styles.editCommissionText}>{commissionEstimate(Number(editPrice), commissionRate)}</Text>
                 ) : null}
               </View>
 

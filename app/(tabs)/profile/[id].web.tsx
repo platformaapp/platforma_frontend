@@ -1,3 +1,4 @@
+import { commissionEstimate } from '@/lib/commission-estimate';
 import { getPendingCardBinding } from '@/lib/api/student-payments';
 import { getTutorApplication, switchAccountRole } from '@/lib/api/tutor-application';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
@@ -122,7 +123,7 @@ export default function ProfileScreenWeb() {
   const [telegram, setTelegram] = useState('');
   const [bio, setBio] = useState('');
   const [shortBio, setShortBio] = useState('');
-  const [commission, setCommission] = useState<{ rate: number; minimum: number } | null>(null);
+  const [commissionRate, setCommissionRate] = useState<number | null>(null);
   const [studentApplication, setStudentApplication] = useState<Awaited<ReturnType<typeof getTutorApplication>>>();
   const [roleError, setRoleError] = useState('');
   const [switchingRole, setSwitchingRole] = useState(false);
@@ -272,9 +273,7 @@ export default function ProfileScreenWeb() {
           setSpecialization(tp.specialization ?? null);
           setTelegram(tp.telegram ?? '');
           setApplicationStatus(tp.applicationStatus ?? null);
-          if (tp.consultationCommissionRate != null && tp.consultationCommissionMinimum != null) {
-            setCommission({ rate: tp.consultationCommissionRate, minimum: tp.consultationCommissionMinimum });
-          }
+          setCommissionRate(tp.consultationCommissionRate ?? null);
           // Postgres-колонка hourly_rate — decimal без transformer'а, бэкенд
           // отдаёт её строкой ("7000.00"), а не числом — typeof rate ===
           // 'number' всегда был false, поле молча оставалось пустым при
@@ -1098,7 +1097,7 @@ export default function ProfileScreenWeb() {
           {(openParam === 'event' || openParam === 'article') ? (
             <Text style={styles.hint}>Для этого действия нужен кабинет наставника.</Text>
           ) : null}
-          <View style={styles.actionsRow}>
+          <View style={styles.roleActionsRow}>
             {studentApplication?.status === 'approved' ? (
               <Pressable onPress={() => changeRole('tutor')} disabled={switchingRole}><Text style={styles.actionLink}>Кабинет наставника</Text></Pressable>
             ) : studentApplication?.status === 'pending' ? (
@@ -1292,9 +1291,11 @@ export default function ProfileScreenWeb() {
             <Text style={[styles.addSlotLink, styles.mobileChipText, isPendingTutor && styles.actionLinkDisabled]}>Создать событие</Text>
           </Pressable>
         </> : null}
-        <Pressable onPress={() => changeRole('student')} disabled={switchingRole}>
-          <Text style={styles.actionLink}>Кабинет ученика</Text>
-        </Pressable>
+        <View style={styles.roleActionsRow}>
+          <Pressable onPress={() => changeRole('student')} disabled={switchingRole}>
+            <Text style={styles.actionLink}>Кабинет ученика</Text>
+          </Pressable>
+        </View>
         {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
         {accountActions}
       </View>
@@ -1314,13 +1315,9 @@ export default function ProfileScreenWeb() {
               <FieldWithPlus label="Телеграм *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" placeholder="Телеграм без @" />
               <FieldWithPlus label="Доп. информация" value={bio} onChangeText={setBio} multiline />
               <FieldWithPlus label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
-              {commission && Number(hourlyRate.replace(',', '.')) > 0 ? (() => {
-                const amount = Number(hourlyRate.replace(',', '.'));
-                const fee = amount >= commission.minimum ? Math.round(amount * commission.rate) / 100 : 0;
-                const rub = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
-                return <Text style={styles.hint}>{fee ? `Комиссия ${commission.rate}% · ${rub(fee)}. Вы получите ${rub(amount - fee)}.`
-                  : commission.rate === 0 ? `Вы получите ${rub(amount)}. Комиссия 0%.` : `Вы получите ${rub(amount)}. Комиссия применяется от ${rub(commission.minimum)}.`}</Text>;
-              })() : null}
+              {commissionRate != null && Number(hourlyRate.replace(',', '.')) > 0 ? (
+                <Text style={styles.hint}>{commissionEstimate(Number(hourlyRate.replace(',', '.')), commissionRate)}</Text>
+              ) : null}
               {/* Без этого поля специализация наставника никогда не устанавливалась
                   и не менялась после регистрации — наставник навсегда выпадал из
                   всех фильтров рубрикатора на /explore. */}
@@ -1414,6 +1411,9 @@ export default function ProfileScreenWeb() {
               />
               <FieldWithPlus label="Стоимость участия" value={eventPrice} onChangeText={setEventPrice} keyboardType="numeric" />
               {eventPriceInvalid ? <Text style={styles.errorText}>Стоимость должна быть не меньше 0 ₽.</Text> : null}
+              {commissionRate != null && !eventPriceInvalid && newEventPrice > 0 ? (
+                <Text style={styles.hint}>{commissionEstimate(newEventPrice, commissionRate)}</Text>
+              ) : null}
               <FieldWithPlus label="Максимальное количество участников" value={eventMax} onChangeText={setEventMax} keyboardType="numeric" />
               {eventCapacityInvalid ? <Text style={styles.errorText}>Введите целое число от 1 до 100.</Text> : null}
               <Text style={styles.hint}>Дата и время события вводятся по часовому поясу вашего устройства.</Text>
@@ -2046,10 +2046,11 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
   pendingBadge: { backgroundColor: '#FFF3CD', paddingHorizontal: 10, paddingVertical: 4 },
   pendingBadgeText: { fontFamily: 'Gramatika-Regular', fontSize: 13, color: '#856404' },
-  profileDesktopLayout: { flexDirection: 'row', gap: 48, alignItems: 'flex-start', justifyContent: 'space-between', position: 'relative', marginTop: 40},
-  profileLeftCol: { flexBasis: 520, flexGrow: 1, flexShrink: 1, maxWidth: 659, height: '100%' },
+  profileDesktopLayout: { flexDirection: 'row', gap: 48, alignItems: 'stretch', justifyContent: 'space-between', marginTop: 40 },
+  profileLeftCol: { flexBasis: 520, flexGrow: 1, flexShrink: 1, maxWidth: 659, justifyContent: 'space-between' },
   profileRightCol: { flexBasis: 360, flexShrink: 0, maxWidth: 285,     width: '22.42%', aspectRatio: 339 / 409 },
-  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginTop: 16, position: 'absolute', bottom: 0, justifyContent: 'space-between', width: '100%' },
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginTop: 16 },
+  roleActionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 24 },
   actionLink: { fontFamily: 'Gramatika-Regular', fontWeight: 'normal', fontSize: 18, color: '#E02D2D' },
   // Пока заявка на рассмотрении/нет слотов — ссылка/кнопка серая и
   // некликабельная (disabled на самом Pressable), а не просто скрыта.
@@ -2060,8 +2061,8 @@ const styles = StyleSheet.create({
   // а не отдельная flex-вёрстка: фикс. px-колонки + columnGap дают
   // правильный отступ фото от правого края страницы, в отличие от
   // profileRightCol (width в % вперемешку с maxWidth/flexBasis).
-  tutorDesktopGrid: { display: 'grid', gridTemplateColumns: '659px 285px', columnGap: 271, alignItems: 'start', position: 'relative', marginTop: 40 } as any,
-  tutorInfoContainer: { position: 'relative', height: '100%' },
+  tutorDesktopGrid: { display: 'grid', gridTemplateColumns: 'minmax(0, 659px) minmax(0, 285px)', columnGap: 'clamp(24px, 15vw, 271px)', alignItems: 'stretch', marginTop: 40 } as any,
+  tutorInfoContainer: { justifyContent: 'space-between' },
   tutorAvatarBox: { width: '100%', position: 'relative', backgroundColor: '#E5E5E5', height: 345 },
   tutorAvatarImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   // На всю ширину (была мелкая 90×90) — тот же квадратный aspectRatio:1, что

@@ -1,13 +1,12 @@
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
-import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Circle, Path, Svg } from 'react-native-svg';
 
 import { PlusField } from '@/components/web/plus-field';
 import { SiteShell } from '@/components/web/site-shell';
+import { useHydrated } from '@/components/web/use-site-width';
 import { endpoints } from '@/constants/env';
 import { uploadEventImage } from '@/lib/api/events';
 import { getStudentProfile, updateStudentProfile } from '@/lib/api/student';
@@ -15,6 +14,7 @@ import { openInNewTab } from '@/lib/open-in-new-tab';
 import { extractRefreshTokenFromResponse, extractTokenFromResponse, extractUserFromResponse, saveAuthToken, UserProfile } from '@/lib/auth';
 
 const REGISTER_URL = endpoints.register;
+const MAX_AVATAR_SIZE = 8 * 1024 * 1024;
 
 function translateAuthError(message: string): string {
   const m = message.toLowerCase();
@@ -28,6 +28,7 @@ function translateAuthError(message: string): string {
 
 export default function RegisterStudentScreenWeb() {
   const router = useRouter();
+  const hydrated = useHydrated();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const returnTo = safeAuthRedirect(redirect);
   const [fullName, setFullName] = useState('');
@@ -37,7 +38,7 @@ export default function RegisterStudentScreenWeb() {
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
-  const [avatarFileSize, setAvatarFileSize] = useState<number | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registration, setRegistration] = useState<any>(null);
   const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
@@ -47,29 +48,26 @@ export default function RegisterStudentScreenWeb() {
   // тогда router.back() молча ничего не делает, и попап нечем закрыть.
   const handleClose = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/events' as any));
 
-  async function pickImage() {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Ошибка', 'Необходимо разрешение на доступ к фотографиям');
+  useEffect(() => {
+    return () => {
+      if (avatarUri) URL.revokeObjectURL(avatarUri);
+    };
+  }, [avatarUri]);
+
+  function selectPhoto(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (file.size > MAX_AVATAR_SIZE) {
+      setAvatarUploadError('Выберите фото размером до 8 МБ.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const MAX_SIZE = 8 * 1024 * 1024;
-      if (asset.fileSize && asset.fileSize > MAX_SIZE) {
-        Alert.alert('Фото слишком большое', 'Размер файла превышает 8 МБ. Выберите фото меньшего размера.');
-        return;
-      }
-      setAvatarUploadError(null);
-      setAvatarUri(asset.uri);
-      setAvatarFileSize(asset.fileSize ?? null);
+    if (file.type && !file.type.startsWith('image/')) {
+      setAvatarUploadError('Выберите файл изображения.');
+      return;
     }
+    setAvatarUploadError(null);
+    setAvatarUri(URL.createObjectURL(file));
   }
 
   async function onSubmit() {
@@ -91,12 +89,6 @@ export default function RegisterStudentScreenWeb() {
     if (Object.keys(newErrors).length > 0 || !phoneMatch) return;
 
     if (!avatarUri) { setAvatarUploadError('Загрузите фотографию — это обязательное поле'); return; }
-    const MAX_SIZE = 8 * 1024 * 1024;
-    if (avatarUri && avatarFileSize && avatarFileSize > MAX_SIZE) {
-      Alert.alert('Фото слишком большое', 'Выберите фото меньшего размера (до 8 МБ).');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const requestBody: Record<string, string> = {
@@ -194,7 +186,7 @@ export default function RegisterStudentScreenWeb() {
       <Stack.Screen options={{ headerShown: false }} />
       {/* Modal (не обычный View с flex:1) — гарантированно перекрывает всю
           страницу независимо от окружающего flex-контекста, см. cookie-banner. */}
-      <Modal transparent animationType="fade" visible onRequestClose={handleClose}>
+      <Modal transparent animationType="fade" visible={hydrated} onRequestClose={handleClose}>
       <View style={[styles.page, { pointerEvents: 'box-none' }]}>
       <View style={styles.card}>
         <View style={styles.headerRow}>
@@ -218,19 +210,16 @@ export default function RegisterStudentScreenWeb() {
 
         <View style={styles.fieldWrap}>
           <Text style={styles.label}>Фото *</Text>
-          {avatarUri ? (
-            <Pressable style={styles.uploadWithPhoto} accessibilityLabel="Загрузить фотографию" onPress={pickImage}>
-              <Image source={{ uri: avatarUri }} style={styles.avatar} />
-              <Text style={styles.replacePhotoText}>Заменить фото</Text>
-            </Pressable>
-          ) : (
-            <Pressable accessibilityLabel="Загрузить фотографию" onPress={pickImage} hitSlop={8} style={styles.plusButton}>
-              <Svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                <Circle cx="12" cy="12" r="10" stroke="#010101" strokeWidth="1" />
-                <Path d="M12 7.5V16.5M7.5 12H16.5" stroke="#010101" strokeWidth="1" strokeLinecap="round" />
-              </Svg>
-            </Pressable>
-          )}
+          <input ref={photoInputRef} type="file" accept="image/*" onChange={selectPhoto} style={{ display: 'none' }} />
+          <Pressable
+            accessibilityRole="button"
+            style={styles.photoButton}
+            onPress={() => photoInputRef.current?.click()}
+            disabled={isSubmitting}
+          >
+            {avatarUri ? <Image accessibilityLabel="Предпросмотр фото" source={{ uri: avatarUri }} style={styles.avatar} /> : null}
+            <Text style={styles.photoButtonText}>{avatarUri ? 'Заменить фото' : 'Прикрепить фото'}</Text>
+          </Pressable>
         </View>
         {avatarUploadError ? <Text style={styles.errorText}>{avatarUploadError}</Text> : null}
 
@@ -269,15 +258,14 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
   title: { fontFamily: 'Gramatika-Regular', fontWeight: 'normal', fontSize: 40, lineHeight: 36, color: '#010101' },
   close: { fontSize: 20, color: '#010101' },
-  scroll: { flexGrow: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   errorText: { fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#E02D2D', marginBottom: 12 },
   hint: { fontStyle: 'italic', fontFamily: 'Gramatika-Regular', fontSize: 18, lineHeight: 22, color: '#687076', marginBottom: 4 },
-  fieldWrap: { marginBottom: 24 },
-  label: { fontStyle: 'normal', fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#010101', marginBottom: 8 },
-  plusButton: { paddingVertical: 2, alignSelf: 'flex-start' },
-  uploadWithPhoto: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  fieldWrap: { marginBottom: 24, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  label: { fontStyle: 'normal', fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#010101' },
+  photoButton: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: '#687076', paddingHorizontal: 12, paddingVertical: 8 },
   avatar: { width: 40, height: 40, backgroundColor: '#E5E5E5' },
-  replacePhotoText: { fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#010101' },
+  photoButtonText: { fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#010101' },
   footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, marginTop: 16 },
   terms: { flex: 1, fontFamily: 'Gramatika-Regular', fontSize: 18, lineHeight: 22, color: '#010101' },
   termsLink: { textDecorationLine: 'underline' },

@@ -1,3 +1,5 @@
+import { useTutorCommissionRate } from '@/hooks/use-tutor-commission-rate';
+import { commissionEstimate } from '@/lib/commission-estimate';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { EVENT_FORMATS } from '@/lib/event-filters';
@@ -81,8 +83,7 @@ export default function EditEventScreen() {
   const webTimeRef = useRef<any>(null);
 
   const priceValue = price ? parseInt(price) || 0 : 0;
-  const commission = priceValue * 0.1;
-  const finalAmount = priceValue - commission;
+  const commissionRate = useTutorCommissionRate();
 
   // Load existing event data
   useEffect(() => {
@@ -453,16 +454,11 @@ export default function EditEventScreen() {
               onBlur={() => { if (price && parseInt(price) >= 0) setIsEditingPrice(false); }}
             />
           )}
-          {price && priceValue > 0 ? (
-            <View style={styles.commissionInfo}>
-              <Text style={styles.commissionText}>Комиссия 10%</Text>
-              <Text style={styles.finalAmountText}>Вы получите {Math.round(finalAmount)} Р</Text>
-            </View>
+          {priceValue > 0 && commissionRate != null ? (
+            <Text style={styles.commissionText}>{commissionEstimate(priceValue, commissionRate)}</Text>
           ) : price && priceValue === 0 ? (
             <Text style={styles.commissionText}>Без комиссии</Text>
-          ) : (
-            <Text style={styles.commissionText}>Комиссия 10%</Text>
-          )}
+          ) : null}
         </View>
 
         <TextInput
@@ -552,9 +548,7 @@ const styles = StyleSheet.create({
   priceInput: { flex: 1, fontFamily: 'Gramatika-Regular', fontSize: 14, color: '#181818', padding: 0, margin: 0, minHeight: 24, borderWidth: 0 },
   priceDisplayWrap: { flex: 1, flexShrink: 1 },
   priceDisplay: { fontFamily: 'Gramatika-Regular', fontSize: 14, color: '#181818', minHeight: 24, paddingVertical: 4 },
-  commissionInfo: { alignItems: 'flex-end', marginLeft: 12 },
   commissionText: { fontFamily: 'Gramatika-Regular', fontSize: 14, color: '#9B9B9B', marginBottom: 4 },
-  finalAmountText: { fontFamily: 'Gramatika-Regular', fontSize: 14, color: '#181818' },
 
   uploadButton: { borderWidth: 1, borderColor: '#1E1E1E', paddingVertical: 16, alignItems: 'center', height: 52, marginBottom: 24 },
   uploadWithPhotoContainer: { paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' },

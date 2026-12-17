@@ -113,7 +113,7 @@ export default function RegisterTutorStep2ScreenWeb() {
             />
 
             <PlusField label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
-            {rateValue > 0 ? <Text style={styles.hint}>Комиссия применяется к консультациям стоимостью от 100 ₽.</Text> : null}
+            {rateValue > 0 ? <Text style={styles.hint}>Ваша ставка комиссии будет видна в кабинете наставника.</Text> : null}
 
             <PlusField label="Собираете ли вы групповые встречи? Как часто?" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
 

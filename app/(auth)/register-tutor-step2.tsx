@@ -26,8 +26,6 @@ export default function RegisterTutorStep2Screen() {
   const [isEditingRate, setIsEditingRate] = useState(true);
 
   const rateValue = Number(hourlyRate.trim());
-  const commission = rateValue * 0.1;
-  const finalAmount = rateValue - commission;
 
   const shortBioRemaining = SHORT_BIO_LIMIT - shortBio.length;
   const aboutRemaining = ABOUT_LIMIT - about.length;
@@ -161,16 +159,9 @@ export default function RegisterTutorStep2Screen() {
                 autoFocus={isEditingRate && hourlyRate ? true : false}
               />
             )}
-            {hourlyRate && rateValue > 0 ? (
-              <View style={styles.commissionInfo}>
-                <ThemedText style={styles.commissionText}>Комиссия 10%</ThemedText>
-                <ThemedText style={styles.finalAmountText}>
-                  Вы получите {finalAmount} Р
-                </ThemedText>
-              </View>
-            ) : (
-              <ThemedText style={styles.commissionText}>Комиссия 10%</ThemedText>
-            )}
+            {rateValue > 0 ? (
+              <ThemedText style={styles.commissionText}>Ваша ставка комиссии будет видна в кабинете наставника.</ThemedText>
+            ) : null}
           </View>
 
           <TextInput
@@ -309,20 +300,11 @@ const styles = StyleSheet.create({
     minHeight: 24,
     paddingVertical: 4,
   },
-  commissionInfo: {
-    alignItems: 'flex-end',
-    marginLeft: 12,
-  },
   commissionText: {
     fontFamily: "Gramatika-Regular",
     fontSize: 14,
     color: "#888",
     marginBottom: 4,
-  },
-  finalAmountText: {
-    fontFamily: "Gramatika-Regular",
-    fontSize: 14,
-    color: "#181818",
   },
   upload: {
     borderWidth: 1,
