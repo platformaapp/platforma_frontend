@@ -13,7 +13,7 @@ import { getStudentProfile } from '@/lib/api/student';
 import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { getTutorProfile, getTutorSlots, type Slot } from '@/lib/api/tutor';
 import { clearAuth, extractRefreshTokenFromResponse, extractTokenFromResponse, getAuthToken, getUserProfile, saveAuthToken, UserProfile } from '@/lib/auth';
-import { slotDateTimeMs, toDisplayDate } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs, toDisplayDate } from '@/lib/slots-utils';
 
 export default function ProfileByIdScreen() {
   const router = useRouter();
@@ -55,7 +55,7 @@ export default function ProfileByIdScreen() {
         .then((s) => {
           const upcoming = s.filter((x) => {
             try {
-              return slotDateTimeMs(x.date, x.time) > nowTs;
+              return moscowSlotDateTimeMs(x.date, x.time) > nowTs;
             } catch {
               return true;
             }

@@ -78,6 +78,26 @@ export function slotDateTimeMs(date: string, time: string): number {
   return new Date(`${date}T${normalizedTime}Z`).getTime();
 }
 
+// Slot dates sent by the API are UTC. Booking and schedule fields use Moscow time.
+const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+export function moscowSlotDateTimeMs(date: string, time: string): number {
+  return slotDateTimeMs(date, time) - MOSCOW_OFFSET_MS;
+}
+
+function slotFields(timestamp: number) {
+  const iso = new Date(timestamp).toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
+export function toMoscowSlot<T extends { date: string; time: string }>(slot: T): T {
+  return { ...slot, ...slotFields(slotDateTimeMs(slot.date, slot.time) + MOSCOW_OFFSET_MS) };
+}
+
+export function toApiSlot<T extends { date: string; time: string }>(slot: T): T {
+  return { ...slot, ...slotFields(moscowSlotDateTimeMs(slot.date, slot.time)) };
+}
+
 /** Форматирует ввод при наборе: 2000 → 20:00 */
 export function formatTimeInput(value: string): string {
   const t = value.replace(/\D/g, '').slice(0, 4);

@@ -28,7 +28,7 @@ import {
 } from '@/lib/api/tutor';
 import { AuthError } from '@/lib/api/auth-error';
 import { clearAuth, getUserProfile } from '@/lib/auth';
-import { slotDateTimeMs } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs } from '@/lib/slots-utils';
 
 // Бэкенд требует datetime_start И datetime_end (сам считает durationMinutes
 // из разницы) — в форме есть только "Время" (начало), длительность не
@@ -285,7 +285,7 @@ export default function ProfileScreenWeb() {
           // на "HH:MM" из нативного time-инпута), что после перезагрузки
           // страницы давало невалидную дату ("...T10:00:00:00") и все слоты
           // молча считались прошедшими и пропадали из списка.
-          setSlots(tutorSlots.filter((s) => slotDateTimeMs(s.date, s.time) > nowTs));
+          setSlots(tutorSlots.filter((s) => moscowSlotDateTimeMs(s.date, s.time) > nowTs));
         } else {
           const sp = await getStudentProfile();
           if (!active) return;
@@ -1257,7 +1257,7 @@ export default function ProfileScreenWeb() {
           </View>
         )}
 
-        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Расписание встреч · UTC</Text>
+        <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>Расписание встреч</Text>
         {slots.some(slot => slot.status === 'booked' && slot.paymentStatus === 'pending') ? (
           <Text style={styles.hint}>Неоплаченный слот освободится после подтверждения отказа или отмены платежа в ЮKassa.</Text>
         ) : null}

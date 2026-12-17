@@ -1,3 +1,4 @@
+import { slotDateTimeMs, toMoscowSlot } from '@/lib/slots-utils';
 import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { bookingPaymentLabel } from '@/lib/slots-utils';
 import { useFocusEffect } from '@react-navigation/native';
@@ -107,26 +108,11 @@ function formatMenuDatetime(iso?: string): string {
 }
 
 function formatBookingDate(date?: string, time?: string): string {
-  if (!date) return time ? time.slice(0, 5) : '';
-  try {
-    // Parse ISO date (YYYY-MM-DD) + optional time (HH:MM or HH:MM:SS)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      const timeClean = time ? time.slice(0, 5) : '00:00';
-      const d = new Date(`${date}T${timeClean}:00`);
-      if (!isNaN(d.getTime())) {
-        const day = d.getDate();
-        const month = MONTHS_GEN[d.getMonth()];
-        const weekday = d.toLocaleString('ru-RU', { weekday: 'short' }).toUpperCase();
-        const hh = d.getHours();
-        const mm = String(d.getMinutes()).padStart(2, '0');
-        return time ? `${day} ${month} ${weekday} ${hh}:${mm}` : `${day} ${month} ${weekday}`;
-      }
-    }
-  } catch { /* ignore */ }
-  // Fallback: raw strings (strip seconds from time)
-  const parts: string[] = [date];
-  if (time) parts.push(time.slice(0, 5));
-  return parts.join(' ');
+  if (!date) return time?.slice(0, 5) ?? '';
+  if (!time || !Number.isFinite(slotDateTimeMs(date, time))) return date;
+  const moscow = toMoscowSlot({ date, time });
+  const [, month, day] = moscow.date.split('-').map(Number);
+  return `${day} ${MONTHS_GEN[month - 1]} ${moscow.time}`;
 }
 
 function isAuthError(e: unknown): boolean {
@@ -530,7 +516,7 @@ export default function MyEventsScreen() {
     const dateStr = formatBookingDate(rawDate, rawTime);
     const nowTs = Date.now();
     const meetingTs = rawDate
-      ? new Date(`${rawDate}T${rawTime ?? '23:59'}:00`).getTime()
+      ? slotDateTimeMs(rawDate, rawTime ?? '23:59')
       : null;
     const isPast = meetingTs != null ? meetingTs < nowTs : false;
     const FIVE_MIN = 5 * 60 * 1000;
@@ -619,7 +605,7 @@ export default function MyEventsScreen() {
       ?? (b.scheduled_at ? b.scheduled_at.split('T')[0] : undefined);
     const t = b.time ?? b.slot_time ?? b.slot?.time
       ?? (b.scheduled_at ? b.scheduled_at.split('T')[1]?.slice(0, 5) : undefined);
-    return d ? new Date(`${d}T${t ?? '00:00'}:00`).getTime() : Infinity;
+    return d ? slotDateTimeMs(d, t ?? '00:00') : Infinity;
   };
 
   const upcomingEvents = [...events]

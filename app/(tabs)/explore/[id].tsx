@@ -27,7 +27,7 @@ import { bookTutorSlot, checkSlotPayment } from '@/lib/api/tutor';
 import { mentorPath, publicId } from '@/lib/public-paths';
 import { getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
-import { slotDateTimeMs } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs } from '@/lib/slots-utils';
 
 const OFERTA_URL = Platform.OS === 'web' ? '/oferta.pdf' : 'https://platformaapp.ru/oferta.pdf';
 
@@ -215,7 +215,7 @@ export default function TutorCardScreen() {
       const nowTs = Date.now();
       const filtered = apiSlots.filter((s) => {
         if (s.status !== 'free' && s.status !== 'available') return false;
-        const slotTs = slotDateTimeMs(s.date, s.time);
+        const slotTs = moscowSlotDateTimeMs(s.date, s.time);
         return slotTs > nowTs;
       });
       setSlots(filtered.map((s) => ({

@@ -1,3 +1,4 @@
+import { toApiSlot, toMoscowSlot } from '@/lib/slots-utils';
 import { requireProfile, confirmProfileChanges } from '@/lib/api/profile-response';
 /**
  * API-клиент для эндпоинтов наставника (tutor).
@@ -248,7 +249,6 @@ export async function getTutorSlots(params?: {
   status?: SlotStatus | string;
 }): Promise<Slot[]> {
   const search = new URLSearchParams();
-  if (params?.date) search.set('date', params.date);
   if (params?.status) search.set('status', params.status);
   const qs = search.toString();
   const url = qs ? `${endpoints.tutorSlots}?${qs}` : endpoints.tutorSlots;
@@ -257,7 +257,9 @@ export async function getTutorSlots(params?: {
     cache: 'no-store', headers: { Accept: 'application/json' },
   });
   const data = await handleResponse<Slot[] | { slots?: Slot[] }>(res);
-  return Array.isArray(data) ? data : (data.slots ?? []);
+  return (Array.isArray(data) ? data : (data.slots ?? []))
+    .map(toMoscowSlot)
+    .filter(slot => !params?.date || slot.date === params.date);
 }
 
 /** POST /tutor/slots — добавить слот (date, time) */
@@ -265,22 +267,30 @@ export async function createTutorSlot(slot: SlotCreate): Promise<Slot> {
   const res = await authedFetch(endpoints.tutorSlots, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify(slot),
+    body: JSON.stringify(toApiSlot(slot)),
   });
   if (res.status === 403) throw new Error('Войдите как наставник и проверьте, что заявка одобрена.');
   if (res.status === 409) throw new Error('На это время уже есть слот. Выберите другое время.');
   if (res.status === 400) throw new Error('Проверьте стоимость и выберите дату и время в будущем.');
-  return handleResponse<Slot>(res);
+  return toMoscowSlot(await handleResponse<Slot>(res));
 }
 
 /** PUT /tutor/slots/{id} — редактировать слот */
 export async function updateTutorSlot(id: string, data: SlotUpdate): Promise<Slot> {
+  let payload = data;
+  if (data.date !== undefined || data.time !== undefined) {
+    const current = data.date && data.time ? undefined : (await getTutorSlots()).find(slot => slot.id === id);
+    const date = data.date ?? current?.date;
+    const time = data.time ?? current?.time;
+    if (!date || !time) throw new Error('Не удалось определить дату и время слота.');
+    payload = toApiSlot({ ...data, date, time });
+  }
   const res = await authedFetch(`${endpoints.tutorSlots}/${id}`, {
     method: 'PUT',
     headers: await authHeaders(),
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   });
-  return handleResponse<Slot>(res);
+  return toMoscowSlot(await handleResponse<Slot>(res));
 }
 
 /** DELETE /tutor/slots/{id} — удалить слот */
@@ -562,10 +572,10 @@ export async function getStudentTutorSlots(tutorId: string): Promise<StudentSlot
   if (res.status === 403) throw new Error('Расписание недоступно для этого аккаунта. Попробуйте войти снова.');
   if (!res.ok) throw new Error('Не удалось загрузить расписание. Попробуйте ещё раз позже.');
   const data = await handleResponse<StudentSlot[] | Record<string, unknown>>(res);
-  if (Array.isArray(data)) return data;
+  if (Array.isArray(data)) return data.map(toMoscowSlot);
   const obj = data as Record<string, unknown>;
   const list = obj.slots ?? obj.data ?? obj.items ?? obj.results ?? [];
-  return Array.isArray(list) ? (list as StudentSlot[]) : [];
+  return Array.isArray(list) ? (list as StudentSlot[]).map(toMoscowSlot) : [];
 }
 
 export async function bookTutorSlot(slotId: string) {

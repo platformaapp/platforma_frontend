@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthError } from '@/lib/api/auth-error';
 import { createTutorSlot, getTutorProfile, getTutorSlots, type Slot } from '@/lib/api/tutor';
-import { slotDateTimeMs, toDisplayDate, dayFromDate } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs, toDisplayDate, dayFromDate } from '@/lib/slots-utils';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ export default function AddSlotScreen() {
           if (!cancelled) {
             const nowTs = Date.now();
             setExistingSlots(data.filter((s) => {
-              try { return slotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
+              try { return moscowSlotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
             }));
           }
         })

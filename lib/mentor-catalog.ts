@@ -1,7 +1,7 @@
 import type { PublicTutor } from '@/lib/api/tutor';
-import { slotDateTimeMs } from '@/lib/slots-utils';
+import { slotDateTimeMs, toMoscowSlot } from '@/lib/slots-utils';
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
 
 export function mentorAvailability(tutor: PublicTutor, isOwn: boolean) {
   if (isOwn) return { action: 'edit', label: 'Редактировать профиль' } as const;
@@ -10,7 +10,7 @@ export function mentorAvailability(tutor: PublicTutor, isOwn: boolean) {
   if (slot) {
     const start = slotDateTimeMs(slot.date, slot.time);
     if (start > Date.now()) {
-      return { action: 'book', label: 'Записаться', detail: `${dateFormat.format(start)} · ${slot.time.slice(0, 5)} UTC` } as const;
+      return { action: 'book', label: 'Записаться', detail: `${dateFormat.format(start)} · ${toMoscowSlot(slot).time}` } as const;
     }
   }
   if (slot !== undefined) {

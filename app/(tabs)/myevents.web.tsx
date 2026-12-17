@@ -1,6 +1,6 @@
 import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { useHydrated } from '@/components/web/use-site-width';
-import { slotDateTimeMs } from '@/lib/slots-utils';
+import { slotDateTimeMs, toMoscowSlot } from '@/lib/slots-utils';
 import EventDetailScreenWeb from './events/[id].web';
 import { accountEventPath, EVENT_PUBLICATION_LABELS } from '@/lib/event-publication';
 import { getPublicTutorList, type PublicTutor } from '@/lib/api/tutor';
@@ -89,14 +89,11 @@ function pluralRu(n: number, forms: [string, string, string]): string {
 }
 
 function formatBookingDate(date?: string, time?: string): string {
-  const timeClean = time ? time.slice(0, 5) : '00:00';
-  const timeNoLeadingZero = timeClean.replace(/^0(\d:)/, '$1');
-  if (!date) return time ? timeNoLeadingZero : '';
-  try {
-    const d = new Date(`${date}T${timeClean}:00`);
-    if (!isNaN(d.getTime())) return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${timeNoLeadingZero} UTC`;
-  } catch { /* fallback below */ }
-  return `${date} ${timeNoLeadingZero}`;
+  if (!date) return time?.slice(0, 5) ?? '';
+  if (!time || !Number.isFinite(slotDateTimeMs(date, time))) return date;
+  const moscow = toMoscowSlot({ date, time });
+  const [, month, day] = moscow.date.split('-').map(Number);
+  return `${day} ${MONTHS_GEN[month - 1]} ${moscow.time}`;
 }
 
 /** "2 дня 3 часа и 15 минут" — для виджета "До ближайшего события" в шапке страницы. */

@@ -12,7 +12,7 @@ import {
   getTutorSlots,
   type Slot,
 } from '@/lib/api/tutor';
-import { slotDateTimeMs, dayFromDate, toDisplayDate } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs, dayFromDate, toDisplayDate } from '@/lib/slots-utils';
 
 export default function SlotsScreen() {
   const router = useRouter();
@@ -32,7 +32,7 @@ export default function SlotsScreen() {
           if (!cancelled) {
             const nowTs = Date.now();
             setSlotsState(data.filter((s) => {
-              try { return slotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
+              try { return moscowSlotDateTimeMs(s.date, s.time) > nowTs; } catch { return true; }
             }));
           }
         })

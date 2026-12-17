@@ -6,7 +6,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 
 import { bookTutorSlot, getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthToken } from '@/lib/auth';
-import { slotDateTimeMs } from '@/lib/slots-utils';
+import { moscowSlotDateTimeMs } from '@/lib/slots-utils';
 
 import { useIsMobileWeb } from './site-shell';
 
@@ -88,10 +88,10 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
         const nowTs = Date.now();
         const filtered = apiSlots.filter((s) => {
           if (s.status !== 'free' && s.status !== 'available') return false;
-          // s.time — "HH:MM:SS" с бэка, не "HH:MM" (см. slotDateTimeMs) —
+          // s.time — "HH:MM:SS" с бэка, не "HH:MM" (см. moscowSlotDateTimeMs) —
           // наивное добавление ":00" давало невалидную дату, и слоты
           // считались прошедшими независимо от реальной даты/времени.
-          return slotDateTimeMs(s.date, s.time) > nowTs;
+          return moscowSlotDateTimeMs(s.date, s.time) > nowTs;
         });
         if (active) setSlots(filtered.map((s) => ({ id: s.id, rawDate: s.date, time: s.time.slice(0, 5), price: s.price })));
       } catch (e: any) {
@@ -156,9 +156,6 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
     onClose();
   }
 
-  const selectedLocalTime = selected ? new Date(slotDateTimeMs(selected.rawDate, selected.time))
-    .toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '';
-
   return (
     <Modal transparent visible={visible && authorized} animationType="fade" onRequestClose={handleBackOrClose}>
       <ScrollView style={styles.root} contentContainerStyle={styles.backdrop}>
@@ -173,7 +170,7 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             {step === 'pick' ? (
               <View style={styles.modalHeaderTextCol}>
                 <Text style={[styles.title, isMobile && styles.titleMobile]}>{mentorName || 'Наставник'}</Text>
-                <Text style={styles.subtitle}>Запись на встречу · время в UTC</Text>
+                <Text style={styles.subtitle}>Запись на встречу</Text>
                 {mentorPrice ? <Text style={styles.price}>Стоимость консультации: {mentorPrice} в час</Text> : null}
               </View>
             ) : (
@@ -208,11 +205,10 @@ export function TutorSlotsModal({ tutorId, visible, onClose }: { tutorId: string
             <View>
               <View style={styles.confirmRow}>
                 <Text style={styles.confirmMentorName}>{mentorName || 'Наставник'}</Text>
-                <Text style={styles.confirmDate}>{formatDateHeading(selected.rawDate)}, {selected.time} UTC</Text>
+                <Text style={styles.confirmDate}>{formatDateHeading(selected.rawDate)}, {selected.time}</Text>
               </View>
               {selected.price != null ? <Text style={styles.confirmPrice}>{Number(selected.price) === 0 ? 'Бесплатно' : Number(selected.price).toLocaleString('ru-RU') + ' ₽'}</Text> : null}
 
-              <Text style={styles.subtitle}>Ваше местное время · {selectedLocalTime}</Text>
               <Text style={styles.subtitle}>60 минут · индивидуальная видеовстреча</Text>
               <Text style={styles.subtitle}>После подтверждения ссылка появится в разделе «Мои записи» → «Встречи».</Text>
               <Text style={styles.subtitle}>При отмене за 24 часа или раньше оплата возвращается. При более поздней отмене возврата нет.</Text>
