@@ -1,5 +1,5 @@
-import { getAuthToken } from '@/lib/auth';
 import { mentorPath } from '@/lib/public-paths';
+import { mentorAvailability, mentorNewDatesContact } from '@/lib/mentor-catalog';
 import { paginationPages } from '@/lib/pagination';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
@@ -8,11 +8,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SiteFooter } from '@/components/web/site-footer';
+import { TutorSlotsModal } from '@/components/web/tutor-slots-modal';
 import { scrollSiteContentToTop, SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 import { TOPICS } from '@/constants/topics';
 import { useSiteSettings } from '@/hooks/use-site-settings';
-import { getPublicTutorList, getPublicTutors, type PublicTutor } from '@/lib/api/tutor';
-import { getAuthRole, getUserProfile } from '@/lib/auth';
+import { getPublicTutorList, type PublicTutor } from '@/lib/api/tutor';
+import { getCabinetAccess } from '@/lib/api/tutor-application';
+import { getUserProfile } from '@/lib/auth';
 
 const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
 
@@ -57,24 +59,47 @@ const MOBILE_AVATAR_RATIO = 1.2;
 // и у него в принципе нет ":hover" на уровне StyleSheet. CSS-хover заодно
 // бесплатно не трогает тач-устройства — там filter остаётся chb всегда.
 function TutorCard({
-  tutor, isOwn, ratio, isMobile, href,
+  tutor, isOwn, ratio, isMobile, onBook, onEdit,
 }: {
-  tutor: PublicTutor; isOwn: boolean; ratio: number; isMobile: boolean; href: string;
+  tutor: PublicTutor; isOwn: boolean; ratio: number; isMobile: boolean;
+  onBook: () => void; onEdit: () => void;
 }) {
   const shortBio = tutor.shortBio ?? tutor.short_bio ?? '';
+  const rate = Number(tutor.hourlyRate ?? tutor.hourly_rate ?? tutor.pricePerHour);
+  const availability = mentorAvailability(tutor, isOwn);
+  const newDatesContact = availability.action === 'dates' ? mentorNewDatesContact(tutor) : undefined;
+  const [showDatesHelp, setShowDatesHelp] = useState(false);
   return (
-    <Pressable style={[styles.card, isMobile && styles.cardMobile]} {...({ href } as any)}>
-      <View style={[styles.avatarBox, { paddingBottom: `${ratio * 100}%` }]}>
-        <Image
-          source={tutor.avatarUrl && !tutor.avatarUrl.startsWith('blob:') ? { uri: tutor.avatarUrl } : PLACEHOLDER_AVATAR}
-          style={styles.avatar}
-          resizeMode="cover"
-          {...({ dataSet: { mentorAvatar: 'true' } } as any)}
-        />
-      </View>
-      {shortBio ? <Text style={[styles.shortBio, isMobile && styles.shortBioMobile]} numberOfLines={2}>{shortBio}</Text> : null}
-      <Text style={styles.name}>{tutor.fullName}{isOwn ? ' (вы)' : ''}</Text>
-    </Pressable>
+    <View style={[styles.card, isMobile && styles.cardMobile]}>
+      <Pressable {...({ href: mentorPath(tutor) } as any)}>
+        <View style={[styles.avatarBox, { paddingBottom: `${ratio * 100}%` }]}>
+          <Image
+            source={tutor.avatarUrl && !tutor.avatarUrl.startsWith('blob:') ? { uri: tutor.avatarUrl } : PLACEHOLDER_AVATAR}
+            style={styles.avatar}
+            resizeMode="cover"
+            {...({ dataSet: { mentorAvatar: 'true' } } as any)}
+          />
+        </View>
+        {shortBio ? <Text style={[styles.shortBio, isMobile && styles.shortBioMobile]} numberOfLines={2}>{shortBio}</Text> : null}
+        <Text style={styles.name}>{tutor.fullName}{isOwn ? ' (вы)' : ''}</Text>
+      </Pressable>
+      {Number.isFinite(rate) && rate > 0 ? <Text style={styles.cardMeta}>{rate.toLocaleString('ru-RU')} ₽ в час</Text> : null}
+      {'detail' in availability ? <Text style={styles.cardMeta}>{availability.detail}</Text> : null}
+      {availability.action !== 'profile' ? (
+        <Pressable
+          style={styles.cardAction}
+          accessibilityRole={newDatesContact ? 'link' : 'button'}
+          {...(newDatesContact ? { href: newDatesContact } : {
+            onPress: availability.action === 'book' ? onBook : availability.action === 'edit' ? onEdit : () => setShowDatesHelp(value => !value),
+          }) as any}
+        >
+          <Text style={styles.cardActionText}>{availability.label}</Text>
+        </Pressable>
+      ) : null}
+      {showDatesHelp && availability.action === 'dates' && !newDatesContact ? (
+        <Text style={styles.cardMeta} accessibilityLiveRegion="polite">Наставник не указал способ связи. Когда появятся новые даты, они будут видны здесь.</Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -87,7 +112,8 @@ export default function MentorsScreenWeb() {
   const activeTag = typeof tagParam === 'string' ? tagParam : Array.isArray(tagParam) ? tagParam[0] : null;
   const [tutors, setTutors] = useState<PublicTutor[]>([]);
   const [myId, setMyId] = useState<string | null>(null);
-  const [myRole, setMyRole] = useState<string | null>(null);
+  const [access, setAccess] = useState<Awaited<ReturnType<typeof getCabinetAccess>>>();
+  const [bookingTutor, setBookingTutor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Как на /events: клик подсвечивает пилюлю (активная — чёрная и жирная,
@@ -103,23 +129,16 @@ export default function MentorsScreenWeb() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [authListResult, publicListResult, profileResult, roleResult] = await Promise.allSettled([
+      const [listResult, profileResult, accessResult] = await Promise.allSettled([
         getPublicTutorList(),
-        getPublicTutors(),
         getUserProfile(),
-        getAuthRole(),
+        getCabinetAccess(),
       ]);
-      const authList = authListResult.status === 'fulfilled' ? authListResult.value : [];
-      const publicList = publicListResult.status === 'fulfilled' ? publicListResult.value : [];
-      const tutorList = (authList.length > 0 ? authList : publicList) as PublicTutor[];
-
-      setMyId(profileResult.status === 'fulfilled' ? (profileResult.value?.id ?? null) : null);
-      setMyRole(roleResult.status === 'fulfilled' ? roleResult.value : null);
-      setTutors(tutorList);
-
-      if (authListResult.status === 'rejected' && publicListResult.status === 'rejected') {
-        setError('Не удалось загрузить наставников');
-      }
+      const viewer = accessResult.status === 'fulfilled' ? accessResult.value : undefined;
+      setAccess(viewer);
+      setMyId(viewer?.role && profileResult.status === 'fulfilled' ? profileResult.value?.id ?? null : null);
+      if (listResult.status === 'rejected') throw listResult.reason;
+      setTutors(listResult.value);
     } catch {
       setError('Не удалось загрузить наставников');
     } finally {
@@ -149,6 +168,13 @@ export default function MentorsScreenWeb() {
   // Фильтр/смена раскладки могли сделать текущую страницу несуществующей.
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
   const pageTutors = filteredTutors.slice((page - 1) * pageSize, page * pageSize);
+  const isApplicationPending = access?.application?.status === 'pending';
+  const canApply = access?.role === null || (access?.role === 'student' && !!access.application && !isApplicationPending);
+  const showApplication = isApplicationPending || canApply;
+
+  function apply() {
+    router.push((access?.role === 'student' ? '/register-tutor-step2?existing=1' : '/register-tutor') as any);
+  }
 
   function selectCategory(next: string | null) {
     setCategory(next);
@@ -186,14 +212,15 @@ export default function MentorsScreenWeb() {
                 );
               })}
             </View>
-            <Pressable
+            {showApplication ? <Pressable
               style={styles.filterPillRight}
-              onPress={async () => router.push(await getAuthToken() ? '/profile?open=tutor' as any : '/register-tutor')}
+              disabled={isApplicationPending}
+              onPress={apply}
               onHoverIn={() => setBecomeTutorHovered(true)}
               onHoverOut={() => setBecomeTutorHovered(false)}
             >
-              <Text style={[styles.becomeTutorPillText, becomeTutorHovered && styles.becomeTutorPillTextHover]}>Стать наставником</Text>
-            </Pressable>
+              <Text style={[styles.becomeTutorPillText, canApply && becomeTutorHovered && styles.becomeTutorPillTextHover]}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
+            </Pressable> : null}
           </View>
         )}
 
@@ -207,7 +234,7 @@ export default function MentorsScreenWeb() {
           <>
             <View style={[styles.grid, isMobile && styles.gridMobile]}>
               {pageTutors.map((tutor, index) => {
-                const isOwn = tutor.id === myId && myRole === 'tutor';
+                const isOwn = tutor.id === myId;
                 const ratio = isMobile ? MOBILE_AVATAR_RATIO : avatarHeightRatio(index, COLS_DESKTOP);
                 return (
                   <TutorCard
@@ -216,7 +243,8 @@ export default function MentorsScreenWeb() {
                     isOwn={isOwn}
                     ratio={ratio}
                     isMobile={isMobile}
-                    href={mentorPath(tutor)}
+                    onBook={() => setBookingTutor(tutor.mentorSlug ?? tutor.id)}
+                    onEdit={() => router.push('/profile?open=edit' as any)}
                   />
                 );
               })}
@@ -248,15 +276,16 @@ export default function MentorsScreenWeb() {
           </>
         )}
 
-        {isMobile ? (
-          <Pressable style={styles.becomeTutorButton} onPress={async () => router.push(await getAuthToken() ? '/profile?open=tutor' as any : '/register-tutor')}>
-            <Text style={styles.becomeTutorButtonText}>Стать наставником</Text>
+        {isMobile && showApplication ? (
+          <Pressable style={[styles.becomeTutorButton, isApplicationPending && styles.applicationPending]} disabled={isApplicationPending} onPress={apply}>
+            <Text style={styles.becomeTutorButtonText}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
           </Pressable>
         ) : null}
       </View>
 
         <SiteFooter showPartners />
       </ScrollView>
+      {bookingTutor ? <TutorSlotsModal tutorId={bookingTutor} visible onClose={() => { setBookingTutor(null); void load(); }} /> : null}
     </SiteShell>
   );
 }
@@ -310,6 +339,7 @@ const styles = StyleSheet.create({
   // десктопная пилюля рубрикатора на мобильном скрыта целиком.
   becomeTutorButton: { backgroundColor: '#111', alignItems: 'center', paddingVertical: 16, marginTop: 24 },
   becomeTutorButtonText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#FAFAFA' },
+  applicationPending: { backgroundColor: '#687076' },
   // Без рамки, крупное фото на всю ширину карточки (~0.83 портретный кадр
   // вместо круглого аватара) — см. референс. Ровно 4 колонки на десктопе
   // (не auto-fit — flexGrow:1 при полной ширине CONTENT_MAX_WIDTH давал 5),
@@ -331,4 +361,7 @@ const styles = StyleSheet.create({
   // Та же единая высота серых подписей-метаданных на мобильном, что у даты
   // события/категории статьи/роли наставника (10/10) — раньше была 16/17.
   shortBioMobile: { fontSize: 10, lineHeight: 10 },
+  cardMeta: { marginTop: 6, fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
+  cardAction: { marginTop: 8, alignSelf: 'flex-start' },
+  cardActionText: { fontSize: 16, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#E02D2D' },
 });

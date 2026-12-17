@@ -1,3 +1,4 @@
+import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { useTutorCommissionRate } from '@/hooks/use-tutor-commission-rate';
 import { commissionEstimate } from '@/lib/commission-estimate';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
@@ -24,7 +25,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { AuthError, createEvent, uploadEventImage } from '@/lib/api/events';
-import { getAuthRole, getAuthToken } from '@/lib/auth';
+import { getAuthToken } from '@/lib/auth';
 
 function formatDate(d: Date): string {
   const day = d.getDate();
@@ -81,7 +82,7 @@ export default function NewEventScreen() {
     const checkAuth = async () => {
       const token = await getAuthToken();
       if (!token) { router.replace('/login'); return; }
-      const role = await getAuthRole();
+      const { role } = await getCabinetAccess();
       if (isMounted && role !== 'tutor') {
         Alert.alert('Доступ запрещён', 'Создавать события могут только наставники.');
         router.replace('/(tabs)/profile');

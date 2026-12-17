@@ -1,3 +1,4 @@
+import { getCabinetAccess } from '@/lib/api/tutor-application';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -21,7 +22,7 @@ import { AuthError } from '@/lib/api/auth-error';
 import { uploadEventImage } from '@/lib/api/events';
 import { getStudentProfile, updateStudentProfile } from '@/lib/api/student';
 import { getTutorProfile, updateTutorProfile } from '@/lib/api/tutor';
-import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
+import { getAuthToken, getUserProfile } from '@/lib/auth';
 
 const SHORT_BIO_LIMIT = 70;
 const ABOUT_LIMIT = 400;
@@ -64,7 +65,7 @@ export default function EditProfileScreen() {
       const token = await getAuthToken();
       if (!token) { router.replace('/login'); return; }
       const loginProfile = await getUserProfile();
-      const currentRole = await getAuthRole();
+      const { role: currentRole } = await getCabinetAccess();
       if (!cancelled) {
         setRole(currentRole === 'tutor' ? 'tutor' : 'student');
         if (loginProfile?.id) setProfileId(loginProfile.id);
@@ -181,10 +182,9 @@ export default function EditProfileScreen() {
 
   async function handleSave() {
     if (saving) return;
-    const currentRole = await getAuthRole();
     setSaving(true);
     try {
-      if (currentRole === 'tutor') {
+      if (role === 'tutor') {
         const bio = about.trim() || shortBio.trim();
         const payload: Record<string, string | number | undefined> = {};
         if (fullName.trim()) payload.fullName = fullName.trim();

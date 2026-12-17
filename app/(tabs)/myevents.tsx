@@ -1,3 +1,4 @@
+import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { bookingPaymentLabel } from '@/lib/slots-utils';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -21,7 +22,7 @@ import { API_BASE, endpoints } from '@/constants/env';
 import { AuthError } from '@/lib/api/auth-error';
 import { friendlyHttpErrorMessage } from '@/lib/api/http-error';
 import { getMyEventsForStudent, teacherName, type MyEventItem } from '@/lib/api/student-events';
-import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
+import { getUserProfile } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
 import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
 
@@ -227,8 +228,8 @@ export default function MyEventsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [token, userRole, profile] = await Promise.all([getAuthToken(), getAuthRole(), getUserProfile().catch(() => null)]);
-      if (!token) { setLoading(false); setRefreshing(false); return; }
+      const [{ role: userRole }, profile] = await Promise.all([getCabinetAccess(), getUserProfile().catch(() => null)]);
+      if (!userRole) { setLoading(false); setRefreshing(false); return; }
       setRole(userRole);
       if (profile?.id) setCurrentUserId(profile.id);
       setEventsError('');

@@ -3,23 +3,23 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { endpoints } from '@/constants/env';
 import { AuthError } from '@/lib/api/auth-error';
 import { getStudentProfile } from '@/lib/api/student';
+import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { getTutorProfile, getTutorSlots, type Slot } from '@/lib/api/tutor';
-import { clearAuth, extractRefreshTokenFromResponse, extractTokenFromResponse, getAuthRole, getAuthToken, getRefreshToken, getUserProfile, saveAuthToken, UserProfile } from '@/lib/auth';
+import { clearAuth, extractRefreshTokenFromResponse, extractTokenFromResponse, getAuthToken, getUserProfile, saveAuthToken, UserProfile } from '@/lib/auth';
 import { slotDateTimeMs, toDisplayDate } from '@/lib/slots-utils';
 
 export default function ProfileByIdScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const [role, setRole] = useState<'student' | 'tutor'>('student');
-  const [isSwitching, setIsSwitching] = useState(false);
+  const { id, open } = useLocalSearchParams<{ id: string; open?: string }>();
+  const [role, setRole] = useState<'student' | 'tutor' | null>(null);
   const [userProfile, setUserProfile] = useState<{ full_name?: string; email?: string; bio?: string; avatar_url?: string } | null>(null);
   const [tutorAvatarUrl, setTutorAvatarUrl] = useState<string | null>(null);
   const [tutorHourlyRate, setTutorHourlyRate] = useState<number | null>(null);
@@ -30,7 +30,7 @@ export default function ProfileByIdScreen() {
   const [isInviteVisible, setInviteVisible] = useState(false);
   const [isInviteCopied, setInviteCopied] = useState(false);
   const [isBecomeTutorVisible, setBecomeTutorVisible] = useState(false);
-  const [hasTutorProfile, setHasTutorProfile] = useState<boolean | null>(null);
+  const [canApply, setCanApply] = useState(false);
   const [tutorApplicationStatus, setTutorApplicationStatus] = useState<'pending' | 'approved' | 'rejected' | null>(null);
 
   // Inline tutor registration form state
@@ -72,33 +72,18 @@ export default function ProfileByIdScreen() {
     }, [role, router])
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let isMounted = true;
     const load = async () => {
-      const token = await getAuthToken();
-      if (!token) { router.replace('/login'); return; }
-
-      const [storedRole, storedProfile] = await Promise.all([getAuthRole(), getUserProfile()]);
-      const effectiveRole = storedRole === 'tutor' ? 'tutor' : 'student';
-
-      if (isMounted) {
-        setRole(effectiveRole);
-        if (storedProfile) setUserProfile(storedProfile);
-      }
+      const [{ role: effectiveRole, application }, storedProfile] = await Promise.all([getCabinetAccess(), getUserProfile()]);
+      if (!isMounted) return;
+      if (!effectiveRole) { router.replace('/login'); return; }
+      setRole(effectiveRole);
+      setCanApply(effectiveRole === 'student' && !!application && application.status !== 'pending');
+      setTutorApplicationStatus(application?.status ?? null);
+      if (storedProfile) setUserProfile(storedProfile);
 
       if (effectiveRole === 'student') {
-        // Try to detect if user already has a tutor profile (may work if backend allows cross-role GET)
-        getTutorProfile()
-          .then((tp) => {
-            if (!isMounted) return;
-            setHasTutorProfile(true);
-            const avatar = tp.avatarUrl ?? tp.avatar_url ?? null;
-            if (avatar) setTutorAvatarUrl(avatar);
-          })
-          .catch(() => {
-            if (isMounted) setHasTutorProfile(false);
-          });
-
         // Fetch fresh data from server to get avatar and up-to-date name/email
         try {
           const sp = await getStudentProfile();
@@ -115,11 +100,8 @@ export default function ProfileByIdScreen() {
           };
 
           setUserProfile(merged);
-
-          // Persist to SecureStore so next load is instant
-          if (merged.id && token) {
-            await saveAuthToken(token, 'student', undefined, merged);
-          }
+          const token = await getAuthToken();
+          if (isMounted && merged.id && token) await saveAuthToken(token, 'student', undefined, merged);
         } catch {
           // Server fetch failed — storedProfile was already set above (or null, nothing to show)
         }
@@ -128,100 +110,30 @@ export default function ProfileByIdScreen() {
         try {
           const tp = await getTutorProfile();
           if (isMounted) {
-            setHasTutorProfile(true);
             const avatar = tp.avatarUrl ?? tp.avatar_url ?? null;
-            if (avatar) setTutorAvatarUrl(avatar);
-            const rate = (tp as any).hourlyRate ?? (tp as any).hourly_rate ?? (tp as any).pricePerHour ?? null;
-            if (typeof rate === 'number' && rate > 0) setTutorHourlyRate(rate);
-            const sb = (tp as any).shortBio ?? (tp as any).short_bio ?? '';
-            if (sb) setTutorShortBio(sb);
-            const appStatus = tp.applicationStatus ?? tp.application_status ?? null;
-            if (appStatus) setTutorApplicationStatus(appStatus);
+            setTutorAvatarUrl(avatar);
+            const rate = Number(tp.hourlyRate ?? tp.hourly_rate ?? tp.pricePerHour);
+            setTutorHourlyRate(rate > 0 ? rate : null);
+            setTutorShortBio(tp.shortBio ?? tp.short_bio ?? '');
+            setTutorApplicationStatus(tp.applicationStatus ?? tp.application_status ?? null);
+            setUserProfile({ ...storedProfile, full_name: tp.fullName ?? tp.full_name ?? storedProfile?.full_name, email: tp.email ?? storedProfile?.email });
           }
         } catch {
-          if (isMounted) setHasTutorProfile(false);
+          // The stored profile is already shown while the tutor profile is unavailable.
         }
       }
     };
     load();
     return () => { isMounted = false; };
-  }, [router]);
+  }, [router]));
 
-  // Switch role only for users who already have both roles
-  const handleSwitchRole = async (nextRole: 'student' | 'tutor') => {
-    if (isSwitching || nextRole === role) return;
-    const token = await getAuthToken();
-    if (!token) { router.replace('/login'); return; }
-    setIsSwitching(true);
-    try {
-      const refreshToken = await getRefreshToken();
-      const body: Record<string, unknown> = { role: nextRole };
-      if (refreshToken) { body.refreshToken = refreshToken; body.refresh_token = refreshToken; }
-
-      const response = await fetch(endpoints.switchRole, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-      });
-
-      const contentType = response.headers.get('content-type') || '';
-      const payload = contentType.includes('application/json') ? await response.json() : await response.text();
-
-      if (response.status === 401 || response.status === 403) {
-        const msg = typeof payload === 'object' ? String(payload?.message ?? '') : '';
-        const msgLower = msg.toLowerCase();
-        if (nextRole === 'tutor') {
-          if (msgLower.includes('already registered') || msgLower.includes('уже зарегистрирован')) {
-            // User has a tutor profile but token can't switch — update UI state
-            setHasTutorProfile(true);
-            Alert.alert(
-              'Аккаунт наставника уже существует',
-              'Выйдите из аккаунта и войдите снова, чтобы переключить роль.',
-              [{ text: 'ОК' }]
-            );
-          } else if (msgLower.includes('tutor') || msgLower.includes('role')) {
-            // User doesn't have tutor profile yet
-            setHasTutorProfile(false);
-            setBecomeTutorVisible(true);
-          } else {
-            Alert.alert('Сессия истекла', 'Войдите снова.', [
-              { text: 'Войти', onPress: () => router.replace('/login') },
-            ]);
-          }
-          return;
-        }
-        Alert.alert('Сессия истекла', 'Войдите снова.', [
-          { text: 'Войти', onPress: () => router.replace('/login') },
-        ]);
-        return;
-      }
-
-      if (!response.ok) {
-        const message = typeof payload === 'string' ? payload : payload?.message || 'Не удалось сменить роль';
-        throw new Error(message);
-      }
-
-      const newToken = extractTokenFromResponse(payload) || token;
-      const newRefreshToken = extractRefreshTokenFromResponse(payload) || refreshToken || undefined;
-      await saveAuthToken(newToken, nextRole, newRefreshToken);
-      setRole(nextRole);
-
-      if (nextRole === 'tutor') {
-        try {
-          const tp = await getTutorProfile();
-          const avatar = tp.avatarUrl ?? tp.avatar_url ?? null;
-          if (avatar) setTutorAvatarUrl(avatar);
-          const rate = (tp as any).hourlyRate ?? (tp as any).hourly_rate ?? (tp as any).pricePerHour ?? null;
-          if (typeof rate === 'number' && rate > 0) setTutorHourlyRate(rate);
-          setHasTutorProfile(true);
-        } catch {}
-      }
-    } catch (e: any) {
-      Alert.alert('Ошибка', e?.message || 'Не удалось сменить роль');
-    } finally {
-      setIsSwitching(false);
-    }
-  };
+  useEffect(() => {
+    if (open !== 'tutor' || !canApply) return;
+    setTutorRegPassword('');
+    setTutorRegErrors({});
+    setBecomeTutorVisible(true);
+    router.setParams({ open: '' });
+  }, [canApply, open, router]);
 
   // Inline tutor registration — POST /api/auth/register with role: tutor
   const handleBecomeTutor = async () => {
@@ -266,7 +178,7 @@ export default function ProfileByIdScreen() {
       if (token) await saveAuthToken(token, 'tutor', refreshToken);
 
       if (userProfile?.avatar_url) setTutorAvatarUrl(userProfile.avatar_url);
-      setHasTutorProfile(true);
+      setCanApply(false);
       setTutorApplicationStatus('pending');
       // Show success message inside the modal — user closes it manually
       setTutorRegSuccess(true);
@@ -288,33 +200,8 @@ export default function ProfileByIdScreen() {
   const displayRole = role === 'tutor' ? tutorShortBio : undefined;
   const studentAvatarUrl = userProfile?.avatar_url ?? null;
 
-  const renderStudentContent = () => (
+  const platformInvite = (
     <>
-      <View style={styles.profileCard}>
-        <View style={styles.profileImageWrapper}>
-          <Image
-            source={studentAvatarUrl ? { uri: studentAvatarUrl } : require('@/assets/images/avatar.png')}
-            style={styles.profileImage}
-          />
-        </View>
-        <View style={styles.profileInfo}>
-          <Text style={styles.profileName}>{displayName}</Text>
-          {userProfile?.email ? <Text style={styles.profileRole}>{userProfile.email}</Text> : null}
-        </View>
-      </View>
-
-      <View style={styles.actionsCard}>
-        <Pressable
-          style={[styles.actionButton, styles.actionButtonFirst]}
-          onPress={() => router.push('/(tabs)/profile/edit-profile')}
-        >
-          <Text style={styles.actionText}>Изменить личные данные</Text>
-        </Pressable>
-        <Pressable style={styles.actionButton} onPress={() => router.push('/(tabs)/profile/payments')}>
-          <Text style={styles.actionText}>Платежи</Text>
-        </Pressable>
-      </View>
-
       <Pressable style={styles.studentInviteCard} onPress={() => { setInviteCopied(false); setInviteVisible(true); }}>
         <View style={styles.studentInviteContent}>
           <Text style={styles.studentInviteText}>
@@ -345,9 +232,43 @@ export default function ProfileByIdScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+    </>
+  );
+
+  const renderStudentContent = () => (
+    <>
+      <View style={styles.profileCard}>
+        <View style={styles.profileImageWrapper}>
+          <Image
+            source={studentAvatarUrl ? { uri: studentAvatarUrl } : require('@/assets/images/avatar.png')}
+            style={styles.profileImage}
+          />
+        </View>
+        <View style={styles.profileInfo}>
+          <Text style={styles.profileName}>{displayName}</Text>
+          {userProfile?.email ? <Text style={styles.profileRole}>{userProfile.email}</Text> : null}
+        </View>
+      </View>
+
+      <View style={styles.actionsCard}>
+        <Pressable
+          style={[styles.actionButton, styles.actionButtonFirst]}
+          onPress={() => router.push('/(tabs)/profile/edit-profile')}
+        >
+          <Text style={styles.actionText}>Изменить личные данные</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={() => router.push('/(tabs)/profile/payments')}>
+          <Text style={styles.actionText}>Платежи</Text>
+        </Pressable>
+      </View>
+
+      {platformInvite}
 
       {/* Стать наставником — только если нет профиля наставника */}
-      {hasTutorProfile === false && (
+      {tutorApplicationStatus === 'pending' ? (
+        <Text style={styles.sectionTitle}>Заявка на рассмотрении</Text>
+      ) : null}
+      {canApply && (
         <Pressable style={styles.becomeTutorCard} onPress={openBecomeTutor}>
           <View style={styles.becomeTutorContent}>
             <Text style={styles.becomeTutorTitle}>Стать наставником</Text>
@@ -481,7 +402,13 @@ export default function ProfileByIdScreen() {
           <Text style={styles.actionText}>Изменить личные данные</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={() => router.push('/(tabs)/profile/tutor-payments')}>
-          <Text style={styles.actionText}>Платежи</Text>
+          <Text style={styles.actionText}>Выплаты наставника</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={() => router.push('/(tabs)/profile/payments')}>
+          <Text style={styles.actionText}>Карты и история платежей</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={() => router.push('/(tabs)/myevents')}>
+          <Text style={styles.actionText}>Мои записи</Text>
         </Pressable>
         <Pressable
           style={[styles.actionButton, styles.actionPrimary]}
@@ -537,6 +464,8 @@ export default function ProfileByIdScreen() {
         </Pressable>
       </Modal>
 
+      {platformInvite}
+
       <Pressable style={styles.logoutButton} onPress={async () => { await clearAuth(); router.replace('/login'); }}>
         <Text style={styles.logoutButtonText}>Выйти из аккаунта</Text>
       </Pressable>
@@ -550,28 +479,8 @@ export default function ProfileByIdScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
-      {/* Role switch tabs — only when user has both roles */}
-      {hasTutorProfile === true && (
-        <View style={styles.roleSwitch}>
-          <Pressable
-            style={[styles.roleButton, role === 'student' && styles.roleButtonActive]}
-            onPress={() => handleSwitchRole('student')}
-            disabled={isSwitching}
-          >
-            <Text style={[styles.roleButtonText, role === 'student' && styles.roleButtonTextActive]}>Ученик</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.roleButton, role === 'tutor' && styles.roleButtonActive]}
-            onPress={() => handleSwitchRole('tutor')}
-            disabled={isSwitching}
-          >
-            <Text style={[styles.roleButtonText, role === 'tutor' && styles.roleButtonTextActive]}>Наставник</Text>
-          </Pressable>
-        </View>
-      )}
-
       <ScrollView showsVerticalScrollIndicator={false}>
-        {role === 'student' ? renderStudentContent() : renderTutorContent()}
+        {role === null ? <ActivityIndicator color="#181818" /> : role === 'student' ? renderStudentContent() : renderTutorContent()}
       </ScrollView>
     </View>
   );
@@ -609,11 +518,6 @@ function isValidPhoneRU(input: string): boolean {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 16, paddingBottom: 16 },
-  roleSwitch: { flexDirection: 'row', borderWidth: 1, borderColor: '#1E1E1E', marginBottom: 16 },
-  roleButton: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  roleButtonActive: { backgroundColor: '#111' },
-  roleButtonText: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },
-  roleButtonTextActive: { color: '#FAFAFA' },
   studentInviteCard: { borderWidth: 1, borderColor: '#1E1E1E', flexDirection: 'row', marginBottom: 24 },
   studentInviteContent: { flex: 1, paddingHorizontal: 12, paddingVertical: 12 },
   studentInviteText: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },

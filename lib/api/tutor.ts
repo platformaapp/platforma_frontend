@@ -435,9 +435,10 @@ export interface PublicTutor {
   shortBio?: string;
   short_bio?: string;
   avatarUrl?: string;
-  hourlyRate?: number;
-  hourly_rate?: number;
-  pricePerHour?: number;
+  hourlyRate?: number | string;
+  hourly_rate?: number | string;
+  pricePerHour?: number | string;
+  nextAvailableSlot?: { date: string; time: string } | null;
   roles: string[];
   /** Telegram handle (e.g. "@username" or "username") */
   telegram?: string;
@@ -511,7 +512,7 @@ export async function getPublicTutorList(): Promise<PublicTutor[]> {
   const headers: HeadersInit = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(endpoints.tutors, { headers });
+  const res = await fetch(endpoints.tutors, { headers, cache: 'no-store' });
   const contentType = res.headers.get('content-type') || '';
   const isJson = contentType.includes('application/json');
   const payload = isJson ? await res.json() : await res.text();

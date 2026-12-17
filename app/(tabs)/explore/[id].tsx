@@ -1,9 +1,10 @@
 import { parseInlineMarkdown } from '@/lib/markdown-inline';
+import { withAuthRedirect } from '@/lib/creator-entry';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -75,7 +76,7 @@ function formatSlotDate(apiDate: string): string {
 
 export default function TutorCardScreen() {
   const router = useRouter();
-  const { id: routeId } = useLocalSearchParams<{ id: string }>();
+  const { id: routeId, book } = useLocalSearchParams<{ id: string; book?: string }>();
   const [id, setId] = useState('');
   const [profileUrl, setProfileUrl] = useState('');
   const insets = useSafeAreaInsets();
@@ -200,9 +201,12 @@ export default function TutorCardScreen() {
 
   const imageSource = avatarUrl && !avatarUrl.startsWith('blob:') ? { uri: avatarUrl } : PLACEHOLDER_AVATAR;
 
-  const handleOpenSlots = async () => {
+  const handleOpenSlots = useCallback(async () => {
     const token = await getAuthToken();
-    if (!token) { router.push('/login'); return; }
+    if (!token) {
+      router.push(withAuthRedirect('/login?showLogin=1', `/explore/${encodeURIComponent(routeId)}?book=1`) as any);
+      return;
+    }
     setShowSlots(true);
     setLoadingSlots(true);
     setSlotsError('');
@@ -228,7 +232,13 @@ export default function TutorCardScreen() {
     } finally {
       setLoadingSlots(false);
     }
-  };
+  }, [id, routeId, router]);
+
+  useEffect(() => {
+    if (book !== '1' || !id || loadingProfile) return;
+    router.setParams({ book: '' });
+    if (!isOwnProfile && isMentorVerified) void handleOpenSlots();
+  }, [book, handleOpenSlots, id, isMentorVerified, isOwnProfile, loadingProfile, router]);
 
   const handleSelectSlot = (slot: SlotItem) => {
     if (slot.status !== 'available') return;

@@ -3,7 +3,9 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Image,
+    Linking,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -13,8 +15,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getPublicTutorList, getPublicTutors, type PublicTutor } from '@/lib/api/tutor';
-import { getAuthRole, getUserProfile } from '@/lib/auth';
+import { getPublicTutorList, type PublicTutor } from '@/lib/api/tutor';
+import { getCabinetAccess } from '@/lib/api/tutor-application';
+import { getUserProfile } from '@/lib/auth';
+import { mentorAvailability, mentorNewDatesContact } from '@/lib/mentor-catalog';
 
 const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
 
@@ -23,7 +27,7 @@ export default function MentorsScreen() {
   const insets = useSafeAreaInsets();
   const [tutors, setTutors] = useState<PublicTutor[]>([]);
   const [myId, setMyId] = useState<string | null>(null);
-  const [myRole, setMyRole] = useState<string | null>(null);
+  const [access, setAccess] = useState<Awaited<ReturnType<typeof getCabinetAccess>>>();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,28 +35,16 @@ export default function MentorsScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [authListResult, publicListResult, profileResult, roleResult] = await Promise.allSettled([
+      const [listResult, profileResult, accessResult] = await Promise.allSettled([
         getPublicTutorList(),
-        getPublicTutors(),
         getUserProfile(),
-        getAuthRole(),
+        getCabinetAccess(),
       ]);
-
-      const authList = authListResult.status === 'fulfilled' ? authListResult.value : [];
-      const publicList = publicListResult.status === 'fulfilled' ? publicListResult.value : [];
-      const tutorList = (authList.length > 0 ? authList : publicList) as PublicTutor[];
-
-      const currentId = profileResult.status === 'fulfilled' ? (profileResult.value?.id ?? null) : null;
-      const currentRole = roleResult.status === 'fulfilled' ? roleResult.value : null;
-      setMyId(currentId);
-      setMyRole(currentRole);
-
-      // Show all tutors including own profile
-      setTutors(tutorList);
-
-      if (authListResult.status === 'rejected' && publicListResult.status === 'rejected') {
-        setError('Не удалось загрузить наставников');
-      }
+      const viewer = accessResult.status === 'fulfilled' ? accessResult.value : undefined;
+      setAccess(viewer);
+      setMyId(viewer?.role && profileResult.status === 'fulfilled' ? profileResult.value?.id ?? null : null);
+      if (listResult.status === 'rejected') throw listResult.reason;
+      setTutors(listResult.value);
     } catch {
       setError('Не удалось загрузить наставников');
     } finally {
@@ -76,6 +68,9 @@ export default function MentorsScreen() {
     );
   }
 
+  const isApplicationPending = access?.application?.status === 'pending';
+  const canApply = access?.role === null || (access?.role === 'student' && !!access.application && !isApplicationPending);
+
   return (
     <ScrollView
       style={styles.container}
@@ -83,6 +78,11 @@ export default function MentorsScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
     >
       <Text style={[styles.title, { paddingTop: insets.top + 16 }]}>НАСТАВНИКИ</Text>
+      {isApplicationPending ? <Text style={styles.availability}>Заявка на рассмотрении</Text> : canApply ? (
+        <Pressable style={styles.applyButton} onPress={() => router.push((access?.role === 'student' ? '/profile?open=tutor' : '/register-tutor') as any)}>
+          <Text style={styles.contactButtonSecondaryText}>Стать наставником</Text>
+        </Pressable>
+      ) : null}
 
       {error ? (
         <View style={styles.centered}>
@@ -94,16 +94,18 @@ export default function MentorsScreen() {
         </View>
       ) : (
         tutors.map((tutor) => {
-          const isOwn = tutor.id === myId && myRole === 'tutor';
-          const bio = (tutor as any).bio ?? '';
-          const rate = tutor.hourlyRate ?? (tutor as any).hourly_rate ?? tutor.pricePerHour ?? null;
+          const isOwn = tutor.id === myId;
+          const bio = tutor.bio ?? '';
+          const rate = Number(tutor.hourlyRate ?? tutor.hourly_rate ?? tutor.pricePerHour);
           const shortBio = tutor.shortBio ?? tutor.short_bio ?? '';
+          const availability = mentorAvailability(tutor, isOwn);
+          const profilePath = `/(tabs)/explore/${tutor.id}`;
 
           return (
             <Pressable
               key={tutor.id}
               style={styles.card}
-              onPress={() => router.push(`/(tabs)/explore/${tutor.id}` as any)}
+              onPress={() => router.push(profilePath as any)}
             >
               {/* Header: avatar + name + shortBio */}
               <View style={styles.cardHeader}>
@@ -127,22 +129,31 @@ export default function MentorsScreen() {
               ) : null}
 
               {/* Price row */}
-              {typeof rate === 'number' && rate > 0 ? (
+              {Number.isFinite(rate) && rate > 0 ? (
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>Стоимость консультации</Text>
-                  <Text style={styles.priceValue}>{rate.toLocaleString('ru-RU')} Р в час</Text>
+                  <Text style={styles.priceValue}>{rate.toLocaleString('ru-RU')} ₽ в час</Text>
                 </View>
               ) : null}
 
-              {/* CTA button */}
+              {'detail' in availability ? <Text style={styles.availability}>{availability.detail}</Text> : null}
               <Pressable
                 style={styles.contactButton}
+                accessibilityRole="button"
                 onPress={(e) => {
                   e.stopPropagation();
-                  router.push(`/(tabs)/explore/${tutor.id}` as any);
+                  if (availability.action === 'edit') return router.push('/(tabs)/profile/edit-profile');
+                  if (availability.action === 'book') return router.push(`${profilePath}?book=1` as any);
+                  if (availability.action === 'dates') {
+                    const url = mentorNewDatesContact(tutor);
+                    if (url) void Linking.openURL(url).catch(() => Alert.alert('Не удалось открыть Telegram'));
+                    else Alert.alert('Новые даты', 'Наставник не указал способ связи. Когда появятся новые даты, они будут видны здесь.');
+                    return;
+                  }
+                  router.push(profilePath as any);
                 }}
               >
-                <Text style={styles.contactButtonText}>Перейти в профиль</Text>
+                <Text style={styles.contactButtonText}>{availability.label}</Text>
               </Pressable>
             </Pressable>
           );
@@ -185,9 +196,10 @@ const styles = StyleSheet.create({
   priceLabel: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },
   priceValue: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },
   contactButton: { backgroundColor: '#111', paddingVertical: 14, alignItems: 'center' },
-  contactButtonSecondary: { backgroundColor: '#fff' },
   contactButtonText: { fontSize: 14, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#FFFFFF' },
-  contactButtonSecondaryText: { color: '#181818' },
+  contactButtonSecondaryText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#181818' },
+  applyButton: { alignSelf: 'flex-start', paddingVertical: 10, marginBottom: 12 },
+  availability: { paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Gramatika-Regular', color: '#687076' },
   errorText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#E02D2D', textAlign: 'center' },
   emptyText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#9B9B9B', textAlign: 'center' },
 });

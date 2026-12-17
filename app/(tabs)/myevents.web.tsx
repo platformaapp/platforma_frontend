@@ -1,3 +1,4 @@
+import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { useHydrated } from '@/components/web/use-site-width';
 import { slotDateTimeMs } from '@/lib/slots-utils';
 import EventDetailScreenWeb from './events/[id].web';
@@ -17,7 +18,6 @@ import { SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 import { API_BASE, endpoints } from '@/constants/env';
 import { AuthError } from '@/lib/api/auth-error';
 import { getMyEventsForStudent, teacherName, type MyEventItem } from '@/lib/api/student-events';
-import { getAuthRole, getAuthToken } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
 import { parseFeedItems } from '@/lib/event-feed';
 import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
@@ -160,8 +160,8 @@ function MyEventsList() {
 
   const load = useCallback(async () => {
     try {
-      const [token, userRole] = await Promise.all([getAuthToken(), getAuthRole()]);
-      if (!token) { setLoading(false); return; }
+      const { role: userRole } = await getCabinetAccess();
+      if (!userRole) { setLoading(false); return; }
       setRole(userRole);
       setError('');
 

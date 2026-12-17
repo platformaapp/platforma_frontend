@@ -1,6 +1,6 @@
 import { commissionEstimate } from '@/lib/commission-estimate';
 import { getPendingCardBinding } from '@/lib/api/student-payments';
-import { getTutorApplication, switchAccountRole } from '@/lib/api/tutor-application';
+import { getCabinetAccess, type TutorApplicationStatus } from '@/lib/api/tutor-application';
 import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS } from '@/lib/event-limits';
 import { AdminTagsInput, useEventTags } from '@/components/admin/tags-input';
 import { TutorSlotTime } from '@/components/tutor-slot-time';
@@ -27,7 +27,7 @@ import {
   getTutorProfile, getTutorSlots, updateTutorProfile, type Payout, type Slot, type TutorOwnEvent,
 } from '@/lib/api/tutor';
 import { AuthError } from '@/lib/api/auth-error';
-import { clearAuth, getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
+import { clearAuth, getUserProfile } from '@/lib/auth';
 import { slotDateTimeMs } from '@/lib/slots-utils';
 
 // Бэкенд требует datetime_start И datetime_end (сам считает durationMinutes
@@ -124,9 +124,7 @@ export default function ProfileScreenWeb() {
   const [bio, setBio] = useState('');
   const [shortBio, setShortBio] = useState('');
   const [commissionRate, setCommissionRate] = useState<number | null>(null);
-  const [studentApplication, setStudentApplication] = useState<Awaited<ReturnType<typeof getTutorApplication>>>();
-  const [roleError, setRoleError] = useState('');
-  const [switchingRole, setSwitchingRole] = useState(false);
+  const [studentApplication, setStudentApplication] = useState<TutorApplicationStatus>();
   const [pendingCard, setPendingCard] = useState<Awaited<ReturnType<typeof getPendingCardBinding>>>();
   const [hourlyRate, setHourlyRate] = useState('');
   const [specialization, setSpecialization] = useState<string | null>(null);
@@ -225,6 +223,7 @@ export default function ProfileScreenWeb() {
   const [editCardError, setEditCardError] = useState('');
   const [editCardSubmitting, setEditCardSubmitting] = useState(false);
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
+  const [historyKind, setHistoryKind] = useState<'payments' | 'payouts'>('payments');
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>([]);
   const [payoutHistory, setPayoutHistory] = useState<Payout[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -250,15 +249,13 @@ export default function ProfileScreenWeb() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const token = await getAuthToken();
-      if (!token) {
+      const [{ role: effectiveRole, application }, profile] = await Promise.all([getCabinetAccess(), getUserProfile()]);
+      if (!active) return;
+      if (!effectiveRole) {
         const path = openParam === 'event' || openParam === 'article' ? creatorEntryPath(openParam, false) : '/login';
         router.replace(path as any);
         return;
       }
-      const [authRole, profile] = await Promise.all([getAuthRole(), getUserProfile()]);
-      const effectiveRole = authRole === 'tutor' ? 'tutor' : 'student';
-      if (!active) return;
       setRole(effectiveRole);
 
       setProfileLoadError('');
@@ -290,7 +287,7 @@ export default function ProfileScreenWeb() {
           // молча считались прошедшими и пропадали из списка.
           setSlots(tutorSlots.filter((s) => slotDateTimeMs(s.date, s.time) > nowTs));
         } else {
-          const [sp, application] = await Promise.all([getStudentProfile(), getTutorApplication().catch(() => undefined)]);
+          const sp = await getStudentProfile();
           if (!active) return;
           setFullName(sp.full_name ?? sp.fullName ?? profile?.full_name ?? '');
           setEmail(sp.email ?? profile?.email ?? '');
@@ -325,7 +322,14 @@ export default function ProfileScreenWeb() {
   // открыть повторно при каждом ре-рендере, пока параметр остаётся в URL.
   const openedFromParamRef = useRef(false);
   useEffect(() => {
-    if (loading || openedFromParamRef.current || role !== 'tutor' || isPendingTutor) return;
+    if (loading || profileLoadError) return;
+    if (openParam === 'edit') {
+      if (role === 'tutor') setTutorEditModalVisible(true);
+      else setEditModalVisible(true);
+      router.setParams({ open: '' });
+      return;
+    }
+    if (openedFromParamRef.current || role !== 'tutor' || isPendingTutor) return;
     if (openParam === 'event') {
       openedFromParamRef.current = true;
       setEventCreated(false);
@@ -336,7 +340,7 @@ export default function ProfileScreenWeb() {
       setArticleSubmitted(false);
       openNewArticleModal();
     }
-  }, [loading, role, openParam, isPendingTutor]);
+  }, [loading, profileLoadError, role, openParam, isPendingTutor, router]);
 
   async function pickAvatar(): Promise<string | undefined> {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -400,22 +404,6 @@ export default function ProfileScreenWeb() {
   }
 
   // ── Student: "Платежи" modal ───────────────────────────────────────────────
-  async function changeRole(next: 'student' | 'tutor') {
-    if (switchingRole) return;
-    setSwitchingRole(true);
-    setRoleError('');
-    try {
-      await switchAccountRole(next);
-      openedFromParamRef.current = false;
-      setLoading(true);
-      setProfileLoadAttempt(value => value + 1);
-    } catch (error) {
-      setRoleError(error instanceof Error ? error.message : 'Не удалось переключить кабинет');
-    } finally {
-      setSwitchingRole(false);
-    }
-  }
-
   function openTutorApplication() {
     const target = openParam === 'event' || openParam === 'article' ? `/profile?open=${openParam}` : '/profile';
     router.push(withAuthRedirect('/register-tutor-step2?existing=1', target) as any);
@@ -656,13 +644,14 @@ export default function ProfileScreenWeb() {
     );
   }
 
-  async function openHistoryModal() {
+  async function openHistoryModal(kind: 'payments' | 'payouts') {
     setPaymentsModalVisible(false);
+    setHistoryKind(kind);
     setHistoryModalVisible(true);
     setHistoryLoading(true);
     setPayoutTooltipId(null);
     try {
-      if (role === 'tutor') {
+      if (kind === 'payouts') {
         setPayoutHistory(await getTutorPayouts());
       } else {
         const { items } = await fetchStudentPaymentHistory();
@@ -678,21 +667,22 @@ export default function ProfileScreenWeb() {
 
   // ── "История платежей" modal — открывается из "Платежи" ────────────────────
   function renderHistoryModal() {
-    const isEmpty = role === 'tutor' ? payoutHistory.length === 0 : paymentHistory.length === 0;
+    const isPayoutHistory = historyKind === 'payouts';
+    const isEmpty = isPayoutHistory ? payoutHistory.length === 0 : paymentHistory.length === 0;
     return (
       <Modal transparent animationType="fade" visible={historyModalVisible} onRequestClose={() => setHistoryModalVisible(false)}>
         <Pressable style={styles.overlay} onPress={() => setHistoryModalVisible(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
-              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>История платежей</Text>
+              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>{isPayoutHistory ? 'История выплат' : 'История платежей'}</Text>
               <Pressable onPress={() => setHistoryModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
 
             {historyLoading ? (
               <ActivityIndicator color="#010101" />
             ) : isEmpty ? (
-              <Text style={styles.emptyText}>Платежей пока нет</Text>
-            ) : role === 'tutor' ? (
+              <Text style={styles.emptyText}>{isPayoutHistory ? 'Выплат пока нет' : 'Платежей пока нет'}</Text>
+            ) : isPayoutHistory ? (
               <ScrollView style={styles.historyScroll}>
                 {payoutHistory.map((p) => (
                   <View key={p.id} style={styles.historyItem}>
@@ -796,21 +786,15 @@ export default function ProfileScreenWeb() {
                   ) : null}
 
                   <View style={styles.paymentActionsRow}>
-                    <Pressable onPress={openHistoryModal}>
-                      <Text style={styles.paymentHistoryLink}>История платежей</Text>
-                    </Pressable>
                     <View style={styles.paymentRightActions}>
-                      {role === 'tutor' ? (
-                        !isMobile ? (
-                          <Pressable onPress={() => openWithdrawModal(card)}>
-                            <Text style={styles.paymentCardEdit}>Вывод на карту</Text>
-                          </Pressable>
-                        ) : null
-                      ) : (
-                        <Pressable onPress={() => handleDeleteCard(card)} disabled={deletingCardId === card.id}>
-                          <Text style={styles.paymentCardDelete}>{deletingCardId === card.id ? '…' : 'Удалить'}</Text>
+                      {role === 'tutor' && !isMobile ? (
+                        <Pressable onPress={() => openWithdrawModal(card)}>
+                          <Text style={styles.paymentCardEdit}>Вывод на карту</Text>
                         </Pressable>
-                      )}
+                      ) : null}
+                      <Pressable onPress={() => handleDeleteCard(card)} disabled={deletingCardId === card.id}>
+                        <Text style={styles.paymentCardDelete}>{deletingCardId === card.id ? '…' : 'Удалить'}</Text>
+                      </Pressable>
                       <Pressable onPress={() => openEditCard(card)}>
                         <Text style={styles.paymentCardEdit}>Изменить</Text>
                       </Pressable>
@@ -820,6 +804,17 @@ export default function ProfileScreenWeb() {
                 </View>
               ))
             )}
+
+            <View style={styles.paymentActionsRow}>
+              <Pressable onPress={() => openHistoryModal('payments')}>
+                <Text style={styles.paymentHistoryLink}>История платежей</Text>
+              </Pressable>
+              {role === 'tutor' ? (
+                <Pressable onPress={() => openHistoryModal('payouts')}>
+                  <Text style={styles.paymentHistoryLink}>История выплат</Text>
+                </Pressable>
+              ) : null}
+            </View>
 
             {!paymentsLoading && pendingCard?.status !== 'pending' && paymentCards.length < MAX_CARDS ? (
               <>
@@ -1098,16 +1093,13 @@ export default function ProfileScreenWeb() {
             <Text style={styles.hint}>Для этого действия нужен кабинет наставника.</Text>
           ) : null}
           <View style={styles.roleActionsRow}>
-            {studentApplication?.status === 'approved' ? (
-              <Pressable onPress={() => changeRole('tutor')} disabled={switchingRole}><Text style={styles.actionLink}>Кабинет наставника</Text></Pressable>
-            ) : studentApplication?.status === 'pending' ? (
+            {studentApplication?.status === 'pending' ? (
               <Text style={styles.hint}>Заявка наставника на модерации</Text>
             ) : (
               <Pressable onPress={openTutorApplication}><Text style={styles.actionLink}>{studentApplication?.status === 'rejected' ? 'Исправить заявку наставника' : 'Стать наставником'}</Text></Pressable>
             )}
           </View>
           {studentApplication?.reason ? <Text style={styles.hint}>{studentApplication.reason}</Text> : null}
-          {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
           {accountActions}
         </View>
 
@@ -1292,11 +1284,10 @@ export default function ProfileScreenWeb() {
           </Pressable>
         </> : null}
         <View style={styles.roleActionsRow}>
-          <Pressable onPress={() => changeRole('student')} disabled={switchingRole}>
-            <Text style={styles.actionLink}>Кабинет ученика</Text>
+          <Pressable onPress={() => router.push('/myevents')}>
+            <Text style={styles.actionLink}>Мои записи</Text>
           </Pressable>
         </View>
-        {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
         {accountActions}
       </View>
 
@@ -2128,9 +2119,9 @@ const styles = StyleSheet.create({
   tooltipBubbleText: { fontSize: 18, lineHeight: 22, fontFamily: 'Gramatika-Regular', color: '#fff' },
   withdrawMessage: { fontSize: 18, lineHeight: 22, fontFamily: 'Gramatika-Regular', color: '#010101' },
   modalTitleError: { color: '#E02D2D' },
-  paymentActionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
+  paymentActionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
   paymentHistoryLink: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
-  paymentRightActions: { flexDirection: 'row', gap: 20 },
+  paymentRightActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
   paymentCardDelete: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#E02D2D' },
   paymentCardEdit: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
 
