@@ -75,12 +75,14 @@ export default function EditProfileScreen() {
         if (loginProfile && !cancelled) {
           setFullName(loginProfile.full_name ?? '');
           setEmail(loginProfile.email ?? '');
+          setPhone(loginProfile.phone ?? '');
         }
         try {
           const p = await getTutorProfile();
           if (!cancelled) {
             setFullName((pick(p, 'fullName', 'full_name') || loginProfile?.full_name) ?? '');
             setEmail((pick(p, 'email') || loginProfile?.email) ?? '');
+            setPhone(pick(p, 'phone') ?? loginProfile?.phone ?? '');
             setTelegram(pick(p, 'telegram', 'telegramUsername', 'telegram_username') ?? '');
             const bio = pick(p, 'bio') ?? '';
             setAbout(bio);
@@ -189,6 +191,7 @@ export default function EditProfileScreen() {
         const payload: Record<string, string | number | undefined> = {};
         if (fullName.trim()) payload.fullName = fullName.trim();
         if (email.trim()) payload.email = email.trim();
+        if (phone.trim()) payload.phone = phone.trim();
         if (bio) payload.bio = bio;
         if (shortBio.trim()) payload.shortBio = shortBio.trim();
         if (telegram.trim()) payload.telegram = telegram.trim().replace(/^@/, '');
@@ -306,17 +309,18 @@ export default function EditProfileScreen() {
             autoCapitalize="none"
           />
 
+          <Text style={styles.label}>Телефон</Text>
+          <TextInput
+            value={phone}
+            onChangeText={setPhone}
+            style={styles.input}
+            placeholder="Телефон"
+            placeholderTextColor="#9B9B9B"
+            keyboardType="phone-pad"
+          />
+
           {isStudent && (
             <>
-              <Text style={styles.label}>Телефон</Text>
-              <TextInput
-                value={phone}
-                onChangeText={setPhone}
-                style={styles.input}
-                placeholder="Телефон"
-                placeholderTextColor="#9B9B9B"
-                keyboardType="phone-pad"
-              />
               <Text style={styles.label}>Телеграм</Text>
               <TextInput
                 value={telegram}
