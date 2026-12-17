@@ -140,6 +140,7 @@ function MyEventsList() {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [bookingsError, setBookingsError] = useState(false);
   // Рекомендуем до 6 событий прямо на странице "нет записей" (2 строки по 3) — вместо пустого текста.
   const [recommendedTutors, setRecommendedTutors] = useState<PublicTutor[]>([]);
   const [recommended, setRecommended] = useState<RecommendedEvent[]>([]);
@@ -161,6 +162,7 @@ function MyEventsList() {
       if (!userRole) { setLoading(false); return; }
       setRole(userRole);
       setError('');
+      setBookingsError(false);
 
       const eventsPromise = getMyEventsForStudent({ role: userRole as 'student' | 'tutor', filter: 'all', time: 'all', page: 1, per_page: 50 })
         .then(({ items }) => items.map((it) => ({
@@ -203,6 +205,7 @@ function MyEventsList() {
         setEvents([]);
       }
 
+      setBookingsError(bookingsRes.status !== 'fulfilled' || !bookingsRes.value.ok);
       if (bookingsRes.status === 'fulfilled' && bookingsRes.value.ok) {
         const data = await bookingsRes.value.json().catch(() => null);
         const rawList: any[] = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
@@ -218,6 +221,7 @@ function MyEventsList() {
     } catch (e: any) {
       if (isAuthError(e)) { router.replace('/login' as any); return; }
       setEvents([]); setBookings([]);
+      setBookingsError(true);
     } finally {
       setLoading(false);
     }
@@ -234,18 +238,19 @@ function MyEventsList() {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function check(id: string, attempts: number) {
-      const result = await checkSlotPayment(id).catch(() => ({ status: 'pending' as const }));
+      const result = await checkSlotPayment(id).catch(() => ({ status: 'unavailable' as const }));
       if (!active) return;
-      if (result.status === 'pending' && attempts > 1) {
-        timer = setTimeout(() => check(id, attempts - 1), 2500);
+      if ((result.status === 'pending' || result.status === 'unavailable') && attempts > 1) {
+        timer = setTimeout(() => check(id, attempts - 1), 5000);
         return;
       }
       setPaymentMessage(result.status === 'success' ? 'Встреча оплачена. Запись подтверждена.'
         : result.status === 'failed' ? result.message
+        : result.status === 'unavailable' ? 'Не удалось проверить оплату. Обновите страницу чуть позже.'
         : 'Оплата пока не подтверждена. Обновите страницу через минуту.');
       void load();
     }
-    void check(sessionPayment, 5);
+    void check(sessionPayment, 13);
     return () => { active = false; clearTimeout(timer); };
   }, [sessionPayment, load]);
 
@@ -608,6 +613,13 @@ function MyEventsList() {
 
         {loading ? (
           <View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View>
+        ) : activeTab === 'meetings' && bookingsError ? (
+          <View style={styles.emptyBlock}>
+            <Text style={styles.emptyTitle}>Не удалось загрузить встречи</Text>
+            <Pressable style={styles.emptyRegisterButton} onPress={() => { setLoading(true); void load(); }}>
+              <Text style={styles.emptyRegisterButtonText}>Повторить</Text>
+            </Pressable>
+          </View>
         ) : showRecommended ? (
           <View style={styles.emptyBlock}>
             <Text style={styles.emptyTitle}>{error && activeTab === 'events' ? 'Не удалось загрузить записи' : (activeTab === 'events' ? 'У вас пока нет предстоящих событий' : 'У вас пока нет предстоящих встреч')}</Text>

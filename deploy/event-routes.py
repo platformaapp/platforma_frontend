@@ -26,6 +26,10 @@ def upgrade(current, reference):
         if current.count(anchor) != 1:
             raise ValueError('Не найден раздел событий в Nginx')
         current = current.replace(anchor, block(assets) + '\n' + anchor)
+    jitsi_proxy = re.compile(r'(?m)^(  location / \{\n    proxy_pass http://host\.docker\.internal:8090;)')
+    jitsi_home = block('= / {')
+    if jitsi_home and jitsi_home not in current:
+        current = jitsi_proxy.sub(lambda match: jitsi_home + '\n\n' + match[0], current, count=1)
     return current
 
 
