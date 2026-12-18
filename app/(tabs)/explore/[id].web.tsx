@@ -551,6 +551,16 @@ export default function TutorCardScreenWeb() {
     </Head>
   ) : null;
 
+  const roleStyle = [styles.role, isMobile && styles.roleMobile];
+  const roleLine = displayRole || tags.length > 0 ? (
+    <View style={[styles.roleRow, !isMobile && styles.roleRowDesktop]}>
+      {displayRole ? <Text style={roleStyle}>{displayRole}</Text> : null}
+      {tags.length > 0 ? <View style={styles.roleTags}>
+        <TagList tags={tags} textStyle={roleStyle} onTagPress={(t) => router.push(`/explore?tag=${encodeURIComponent(t)}` as any)} />
+      </View> : null}
+    </View>
+  ) : null;
+
   return (
     <SiteShell>
       {headElement}
@@ -558,10 +568,7 @@ export default function TutorCardScreenWeb() {
       <View style={[styles.pageContent, isMobile && styles.pageContentMobile]}>
         {isMobile ? (
           <View>
-            <View style={styles.nameRow}>
-              <Text style={[styles.name, styles.nameMobile, styles.nameShrink]}>{displayName || 'Наставник'}</Text>
-              <TagList tags={tags} textStyle={[styles.name, styles.nameMobile]} onTagPress={(t) => router.push(`/explore?tag=${encodeURIComponent(t)}` as any)} />
-            </View>
+            <Text style={[styles.name, styles.nameMobile]}>{displayName || 'Наставник'}</Text>
 
             <View style={styles.headerRowMobile}>
               {/* Без data-mentor-avatar — на собственной странице наставника
@@ -569,7 +576,7 @@ export default function TutorCardScreenWeb() {
                   /explore, см. комментарий у правила в app/+html.tsx). */}
               <Image source={imageSource} style={styles.avatarMobile} />
               <View style={styles.headerInfoMobile}>
-                {displayRole ? <Text style={[styles.role, styles.roleMobile]}>{displayRole}</Text> : null}
+                {roleLine}
                 {displayPrice ? (
                   <View>
                     <Text style={styles.priceTextMobile}>Стоимость консультации</Text>
@@ -598,11 +605,8 @@ export default function TutorCardScreenWeb() {
           // renderMentorEventsGrid.
           <View style={styles.desktopGrid}>
             <View style={styles.actionsRowContainer}>
-              <View style={styles.nameRow}>
-                <Text style={[styles.name, styles.nameShrink]}>{displayName || 'Наставник'}</Text>
-                <TagList tags={tags} textStyle={styles.name} onTagPress={(t) => router.push(`/explore?tag=${encodeURIComponent(t)}` as any)} />
-              </View>
-              {displayRole ? <Text style={styles.role}>{displayRole}</Text> : null}
+              <Text style={styles.name}>{displayName || 'Наставник'}</Text>
+              {roleLine}
               {displayBio ? <Text style={styles.bio}>{parseInlineMarkdown(displayBio)}</Text> : null}
 
               {displayPrice ? (
@@ -672,21 +676,17 @@ const styles = StyleSheet.create({
   // Тот же размер заголовка, что в журнале (titleMobile: 30/30) — раньше
   // было 25/28, имя наставника смотрелось заметно мельче заголовка статьи.
   nameMobile: { fontSize: 30, lineHeight: 30 },
-  // Теги (#хэштег) — напротив имени, тем же размером шрифта, выровнены по
-  // правому краю (строка full-width, как и само имя-заголовок).
-  nameRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  // minWidth:0 — без него имя (как flex-item) не сжимается уже своего
-  // контента (min-width:auto в CSS flexbox) и при нехватке места сжимает
-  // теги вместо себя — см. тот же приём в events/[id].web.tsx.
-  nameShrink: { flexShrink: 1, minWidth: 0 },
+  roleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 6 },
+  roleRowDesktop: { marginTop: 18 },
+  roleTags: { marginLeft: 'auto', maxWidth: '100%' },
   // Короткое био (shortBio) — серым (см. displayRole/styles.role: несмотря
   // на название, сюда попадает именно shortBio, не роль/должность).
-  role: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076', marginTop: 18 },
+  role: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
   // Единый размер для всех серых подписей-метаданных на мобильном сайте
   // (роль наставника, дата события, категория статьи) — по просьбе
   // пользователя: font-size:10/line-height:10 везде, где раньше были
   // разные значения (14/18, 8/—, 13/—).
-  roleMobile: { fontSize: 10, lineHeight: 10, marginTop: 0 },
+  roleMobile: { fontSize: 10, lineHeight: 10 },
   // lineHeight:26 — тот же межстрочный интервал, что у текста статьи в
   // журнале (body: lineHeight:26) — раньше на десктопе оставался 18
   // (только мобильный уже был пофикшен отдельным bioMobile, см. ниже).
