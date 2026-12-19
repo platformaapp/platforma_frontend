@@ -189,16 +189,20 @@ export default function MentorsScreenWeb() {
           <Text style={[styles.title, isMobile && styles.titleMobile]}>Наставники</Text>
         </Pressable>
 
-        {activeTag ? (
+        {activeTag && isMobile ? (
           <Pressable style={styles.activeTagChip} onPress={clearTagFilter}>
             <Text style={styles.activeTagChipText}>#{activeTag}</Text>
           </Pressable>
         ) : null}
 
-        {isMobile || activeTag ? null : (
+        {isMobile ? null : (
           <View style={styles.filtersRow}>
             <View style={styles.filtersGroup}>
-              {topicsList.filter((c) => c !== LAST_TOPIC_RIGHT_ALIGNED).map((c) => {
+              {activeTag ? (
+                <Pressable onPress={clearTagFilter}>
+                  <Text style={[styles.filterPillText, styles.filterPillTextActive]}>#{activeTag}</Text>
+                </Pressable>
+              ) : topicsList.filter((c) => c !== LAST_TOPIC_RIGHT_ALIGNED).map((c) => {
                 const active = c === category;
                 return (
                   <Pressable key={c} onPress={() => selectCategory(active ? null : c)}>
@@ -290,7 +294,7 @@ const styles = StyleSheet.create({
   scrollContentMobile: { paddingTop: 0 },
   pageContent: { paddingHorizontal: 32 },
   pageContentMobile: { paddingHorizontal: 20 },
-  title: { fontSize: 40, lineHeight: 36, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#010101', marginBottom: 16, marginTop: 62 },
+  title: { fontSize: 40, lineHeight: 36, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#010101', marginBottom: 0, marginTop: 62 },
   // marginTop:0 — отступ до заголовка на мобильном даёт только стрелка
   // "назад" в шапке (5px, см. site-header.tsx).
   titleMobile: { fontSize: 25, lineHeight: 28, marginBottom: 12, marginTop: 0 },
@@ -300,9 +304,9 @@ const styles = StyleSheet.create({
   // filterPillRight на /events — то же значение marginRight).
   // Активный фильтр по тегу (переход по клику на #хэштег на странице
   // наставника, см. TagList/onTagPress) — чип с крестиком сбрасывает фильтр.
-  activeTagChip: { alignSelf: 'flex-start', marginTop: 12 },
+  activeTagChip: { alignSelf: 'flex-start', marginTop: 12, marginBottom: 24 },
   activeTagChipText: { fontFamily: 'Gramatika-Regular', fontSize: 16, color: '#687076' },
-  filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 86, marginTop: 50 },
+  filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 80, marginTop: 68 },
   filtersGroup: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 46, rowGap: 12, flexShrink: 1 },
   filterPillRight: { marginLeft: 'auto', flexShrink: 0, paddingLeft: 24 },
   filterPillText: { fontFamily: 'Gramatika-Regular', fontSize: 30, lineHeight: 27, color: '#838383' },

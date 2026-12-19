@@ -81,3 +81,19 @@ test('only successful or free bookings are confirmed', async () => {
   response = reply({}, 409);
   await assert.rejects(tutor.bookTutorSlot('slot'), /занят/);
 });
+
+test('social links accept a bare domain and reject invalid addresses before saving', async () => {
+  response = reply({ id: 'user-id', socialUrl: 'https://t.me/mentor' });
+  await tutor.updateTutorProfile({ socialUrl: ' t.me/mentor ' });
+  assert.equal(JSON.parse(request.init.body).socialUrl, 'https://t.me/mentor');
+  await assert.rejects(tutor.updateTutorProfile({ socialUrl: 'javascript:alert(1)' }), /Укажите ссылку на соцсеть/);
+  response = reply({ id: 'user-id', socialUrl: null });
+  await tutor.updateTutorProfile({ socialUrl: '' });
+  assert.equal(JSON.parse(request.init.body).socialUrl, '');
+});
+
+test('event order uses timestamps and puts undated items last', () => {
+  const { compareEventStart } = load('lib/event-feed.ts');
+  const items = [{id: 3}, {id: 2, datetimeStart: '2027-01-01T10:00:00Z'}, {id: 1, datetimeStart: '2027-01-01T12:00:00+03:00'}];
+  assert.deepEqual(items.sort(compareEventStart).map(item => item.id), [1, 2, 3]);
+});

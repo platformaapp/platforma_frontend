@@ -25,3 +25,20 @@ export function confirmProfileChanges(profile: object, changes: object): void {
     }
   }
 }
+
+export function normalizeSocialUrl(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const input = value.trim();
+  if (!input) return '';
+
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`);
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.') ||
+        url.username || url.password || /\s/.test(input) || url.href.length > 500) {
+      throw new Error();
+    }
+    return url.href;
+  } catch {
+    throw new Error('Укажите ссылку на соцсеть, например t.me/yourname.');
+  }
+}

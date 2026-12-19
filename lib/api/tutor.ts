@@ -1,5 +1,5 @@
 import { toApiSlot, toMoscowSlot } from '@/lib/slots-utils';
-import { requireProfile, confirmProfileChanges } from '@/lib/api/profile-response';
+import { requireProfile, confirmProfileChanges, normalizeSocialUrl } from '@/lib/api/profile-response';
 /**
  * API-клиент для эндпоинтов наставника (tutor).
  * Все запросы требуют JWT и роль role = tutor.
@@ -233,13 +233,14 @@ export async function getTutorProfile(): Promise<TutorProfile> {
 export async function updateTutorProfile(data: TutorProfileUpdate): Promise<TutorProfile> {
   // authedFetch handles 401 by refreshing the token and retrying once,
   // preventing accidental logout when the access token expires mid-session.
+  const payload = { ...data, socialUrl: normalizeSocialUrl(data.socialUrl) };
   const res = await authedFetch(endpoints.tutorProfile, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   });
   const saved = requireProfile<TutorProfile>(await handleResponse<unknown>(res));
-  confirmProfileChanges(saved, data);
+  confirmProfileChanges(saved, payload);
   return saved;
 }
 

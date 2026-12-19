@@ -1,3 +1,4 @@
+import { normalizeSocialUrl } from '@/lib/api/profile-response';
 import { API_BASE } from '@/constants/env';
 import { getAuthRole, getAuthToken } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
@@ -28,7 +29,7 @@ export async function submitTutorApplication(fields: {
   shortBio: string; bio: string; specialization: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;
 }): Promise<TutorApplicationStatus> {
   const response = await authedFetch(`${API_BASE}/api/tutor/application`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...fields, socialUrl: normalizeSocialUrl(fields.socialUrl) }),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.message || 'Не удалось отправить заявку');

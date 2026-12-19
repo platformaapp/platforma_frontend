@@ -9,8 +9,8 @@ export function TutorSlotTime({ slot, compact = false }: { slot: Slot; compact?:
     : slot.paymentStatus === 'pending' ? 'Занят · ждём оплату' : 'Занят';
 
   return (
-    <View style={{ alignItems: 'center', gap: 3 }}>
-      <Text style={{ fontSize: compact ? 14 : 18, fontFamily: 'Gramatika-Regular', color: '#181818' }}>
+    <View style={{ alignItems: 'flex-start', gap: 4, maxWidth: '100%' }}>
+      <Text style={{ fontSize: compact ? 14 : 18, lineHeight: compact ? 18 : 24, fontFamily: 'Gramatika-Regular', color: '#181818' }}>
         {slot.time.slice(0, 5)}
       </Text>
       {label ? (

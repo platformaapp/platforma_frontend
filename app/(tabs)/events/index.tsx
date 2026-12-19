@@ -1,3 +1,4 @@
+import { compareEventStart } from '@/lib/event-feed';
 import { EventSections } from '@/components/event-sections';
 import { eventFormatSlug } from '@/lib/event-filters';
 import { useFocusEffect } from '@react-navigation/native';
@@ -136,7 +137,7 @@ export default function EventsScreen() {
           if (registeredIds.has(item.id)) return false;
           if (!item.datetimeStart) return true;
           return new Date(item.datetimeStart).getTime() > now;
-        })
+        }).sort(compareEventStart)
       );
     } catch (e: any) {
       setError(e?.message ?? 'Не удалось загрузить события');

@@ -71,3 +71,13 @@ export function isRegisteredOnEventItem(item: unknown): boolean {
 
   return false;
 }
+
+export function compareEventStart(a: { datetimeStart?: string }, b: { datetimeStart?: string }): number {
+  const timestamp = (value?: string) => {
+    const date = value ? Date.parse(value) : NaN;
+    return Number.isFinite(date) ? date : Infinity;
+  };
+  const first = timestamp(a.datetimeStart);
+  const second = timestamp(b.datetimeStart);
+  return first === second ? 0 : first < second ? -1 : 1;
+}

@@ -2180,9 +2180,9 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076',  marginTop: 24, marginBottom: 8 },
   slotDateGroup: { marginBottom: 12 },
   slotDateLabel: { fontSize: 18, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#010101', marginBottom: 4 },
-  slotTimesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'center' },
+  slotTimesRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 12, alignItems: 'flex-start' },
   slotTimeWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  slotTimeText: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
+  slotTimeText: { fontSize: 18, lineHeight: 24, fontFamily: 'Gramatika-Regular', color: '#010101' },
   slotTimeTextSelected: { color: '#E02D2D' },
   // Красный минус в кружочке — появляется при наведении/выборе слота (см.
   // handleRemoveDisplaySlot), тот же стиль кружка, что у slotAddChip, только
