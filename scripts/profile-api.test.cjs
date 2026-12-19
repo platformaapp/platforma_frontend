@@ -10,6 +10,7 @@ function load(file) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const requireMock = name => {
     if (name === '@/lib/api/profile-response') return load('lib/api/profile-response.ts');
+    if (name === '@/lib/slots-utils') return load('lib/slots-utils.ts');
     if (name === '@/constants/env') return { endpoints: { studentBookings: '/api/student/bookings', tutorProfile: '/api/tutor/profile', studentProfile: '/api/student/profile' } };
     if (name === '@/lib/auth') return { getAuthToken: async () => 'fixture-token' };
     if (name === '@/lib/api/auth-error') return { handle401: async () => { throw new Error('Unauthorized'); } };

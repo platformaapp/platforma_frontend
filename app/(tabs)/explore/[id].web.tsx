@@ -19,8 +19,8 @@ import { TagList } from '@/components/web/tag-list';
 import { TutorSlotsModal } from '@/components/web/tutor-slots-modal';
 import { API_BASE, endpoints } from '@/constants/env';
 import { getArticles } from '@/lib/api/journal';
-import { getPublicTutorList, getPublicTutors } from '@/lib/api/tutor';
-import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
+import { getPublicTutorList } from '@/lib/api/tutor';
+import { getAuthToken, getUserProfile } from '@/lib/auth';
 
 const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
 
@@ -76,6 +76,7 @@ export default function TutorCardScreenWeb() {
 
   const [displayName, setDisplayName] = useState('');
   const [displayBio, setDisplayBio] = useState('');
+  const [socialUrl, setSocialUrl] = useState('');
   const [displayRole, setDisplayRole] = useState('');
   const [displayPrice, setDisplayPrice] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -103,21 +104,21 @@ export default function TutorCardScreenWeb() {
     setLoadingProfile(true);
     setId('');
     setCanonical('');
+    setMentorEvents([]);
+    setMentorArticles([]);
+    setSocialUrl('');
     let active = true;
     (async () => {
       try {
-        const [viewerRole, profile, authList, publicList] = await Promise.all([
-          getAuthRole().catch(() => null), getUserProfile().catch(() => null), getPublicTutorList().catch(() => []), getPublicTutors(),
-        ]);
+        const [profile, tutors] = await Promise.all([getUserProfile().catch(() => null), getPublicTutorList()]);
         if (!active) return;
-        const matches = (t: { id: string; mentorSlug?: string }) =>
-          t.mentorSlug === routeId || t.id === publicId(routeId);
-        const tutor = authList.find(matches) ?? publicList.find(matches);
+        const tutor = tutors.find(t => t.mentorSlug === routeId || t.id === publicId(routeId));
         if (!tutor) return;
         const id = tutor.id;
         setId(id);
         setIsOwnProfile(profile?.id === id);
-        void viewerRole;
+        setSocialUrl(tutor.socialUrl ?? '');
+        setLoadingProfile(false);
 
         if (tutor) {
           setDisplayName(tutor.fullName ?? '');
@@ -138,6 +139,9 @@ export default function TutorCardScreenWeb() {
           setTags(Array.isArray((tutor as any).tags) ? (tutor as any).tags : []);
         }
 
+        void getArticles({ authorId: id, perPage: 50 }).then(({ items }) => {
+          if (active) setMentorArticles(items.map(a => ({ id: a.id, slug: a.slug, title: a.title, coverUrl: a.coverUrl, category: a.category })));
+        }).catch(() => {});
         try {
           const list: any[] = [];
           for (let page = 1; page <= 100; page++) {
@@ -168,10 +172,7 @@ export default function TutorCardScreenWeb() {
             if (active) setMentorEvents(events);
         } catch { /* events section stays empty */ }
 
-        try {
-          const { items } = await getArticles({ authorId: String(id), perPage: 50 });
-          if (active) setMentorArticles(items.map((a) => ({ id: a.id, slug: a.slug, title: a.title, coverUrl: a.coverUrl, category: a.category })));
-        } catch { /* articles section stays empty */ }
+
       } catch { /* network failure — show empty/placeholder profile instead of crashing */ }
       finally {
         if (active) setLoadingProfile(false);
@@ -195,7 +196,8 @@ export default function TutorCardScreenWeb() {
   }
 
   const now = Date.now();
-  const upcomingEvents = mentorEvents.filter((e) => !e.datetimeStart || new Date(e.datetimeStart).getTime() > now);
+  const upcomingEvents = mentorEvents.filter((e) => !e.datetimeStart || new Date(e.datetimeStart).getTime() > now)
+    .sort((a, b) => (a.datetimeStart ?? '').localeCompare(b.datetimeStart ?? ''));
   const pastEvents = mentorEvents.filter((e) => e.datetimeStart && new Date(e.datetimeStart).getTime() <= now);
 
   // Раньше сетка "События наставника"/"О чём пишет" была просто строками по
@@ -552,6 +554,11 @@ export default function TutorCardScreenWeb() {
   ) : null;
 
   const roleStyle = [styles.role, isMobile && styles.roleMobile];
+  const socialLink = /^https?:\/\//i.test(socialUrl) ? (
+    <Pressable {...({ href: socialUrl, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as any)}>
+      <Text style={roleStyle}>Соцсети</Text>
+    </Pressable>
+  ) : null;
   const roleLine = displayRole || tags.length > 0 ? (
     <View style={[styles.roleRow, !isMobile && styles.roleRowDesktop]}>
       {displayRole ? <Text style={roleStyle}>{displayRole}</Text> : null}
@@ -577,6 +584,7 @@ export default function TutorCardScreenWeb() {
               <Image source={imageSource} style={styles.avatarMobile} />
               <View style={styles.headerInfoMobile}>
                 {roleLine}
+                {socialLink}
                 {displayPrice ? (
                   <View>
                     <Text style={styles.priceTextMobile}>Стоимость консультации</Text>
@@ -607,6 +615,7 @@ export default function TutorCardScreenWeb() {
             <View style={styles.actionsRowContainer}>
               <Text style={styles.name}>{displayName || 'Наставник'}</Text>
               {roleLine}
+                {socialLink}
               {displayBio ? <Text style={styles.bio}>{parseInlineMarkdown(displayBio)}</Text> : null}
 
               {displayPrice ? (
@@ -677,7 +686,7 @@ const styles = StyleSheet.create({
   // было 25/28, имя наставника смотрелось заметно мельче заголовка статьи.
   nameMobile: { fontSize: 30, lineHeight: 30 },
   roleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 6 },
-  roleRowDesktop: { marginTop: 18 },
+  roleRowDesktop: { marginTop: 8 },
   roleTags: { marginLeft: 'auto', maxWidth: '100%' },
   // Короткое био (shortBio) — серым (см. displayRole/styles.role: несмотря
   // на название, сюда попадает именно shortBio, не роль/должность).

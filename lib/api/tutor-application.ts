@@ -24,6 +24,7 @@ export async function getCabinetAccess() {
 }
 
 export async function submitTutorApplication(fields: {
+  socialUrl?: string;
   shortBio: string; bio: string; specialization: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;
 }): Promise<TutorApplicationStatus> {
   const response = await authedFetch(`${API_BASE}/api/tutor/application`, {

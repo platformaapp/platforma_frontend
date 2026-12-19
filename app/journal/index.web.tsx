@@ -92,7 +92,7 @@ export default function JournalScreenWeb() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
   // При переходе по хэштегу рубрики скрыты (см. filtersRow ниже) — сбрасываем
   // ранее выбранную рубрику, иначе она молча продолжит фильтровать список,
   // а сбросить её способа не будет видно (пилюли не отрисованы).

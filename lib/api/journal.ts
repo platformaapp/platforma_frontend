@@ -189,9 +189,20 @@ export async function getArticles(params?: { page?: number; perPage?: number; ca
   if (params?.category) search.set('category', params.category);
   if (params?.authorId) search.set('author_id', params.authorId);
 
-  const res = await fetch(`${endpoints.articles}?${search.toString()}`);
-  if (!res.ok) throw new Error(`Не удалось загрузить журнал (${res.status})`);
-  const data = await res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  const data = await (async () => {
+    try {
+      const res = await fetch(`${endpoints.articles}?${search.toString()}`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`Не удалось загрузить журнал (${res.status})`);
+      return await res.json();
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Журнал загружается слишком долго. Попробуйте ещё раз.');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
   const rawItems = Array.isArray(data?.data) ? data.data : [];
   return {
     items: rawItems.map(normalizeArticle),

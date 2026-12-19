@@ -40,6 +40,7 @@ export interface TutorProfile {
   hourly_rate?: number | string;
   pricePerHour?: number | string;
   groupMeetings?: string;
+  socialUrl?: string | null;
   group_meetings?: string;
   /** Рубрикатор — тема специализации (см. constants/topics.ts) */
   specialization?: string;
@@ -52,6 +53,7 @@ export interface TutorProfile {
 }
 
 export interface TutorProfileUpdate {
+  socialUrl?: string;
   fullName?: string;
   full_name?: string;
   avatarUrl?: string;
@@ -438,6 +440,7 @@ export async function getTutorPayouts(): Promise<Payout[]> {
 // ─── Публичные эндпоинты (для студентов) ────────────────────────────────────
 
 export interface PublicTutor {
+  socialUrl?: string | null;
   mentorSlug?: string;
   id: string;
   fullName: string;
@@ -515,21 +518,15 @@ export async function getPublicTutors(): Promise<PublicTutorBasic[]> {
 
 /**
  * GET /api/users/tutors — публичный список наставников.
- * Если доступен токен — отправляем его (эндпоинт может требовать auth).
+ * Один и тот же каталог доступен без сессии.
  */
 export async function getPublicTutorList(): Promise<PublicTutor[]> {
-  const token = await getAuthToken().catch(() => null);
-  const headers: HeadersInit = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  const res = await fetch(endpoints.tutors, { headers, cache: 'no-store' });
+  const res = await fetch(endpoints.tutors, { cache: 'no-store', credentials: 'omit' });
   const contentType = res.headers.get('content-type') || '';
   const isJson = contentType.includes('application/json');
   const payload = isJson ? await res.json() : await res.text();
 
   if (!res.ok) {
-    // Unauthenticated or forbidden — return empty list rather than throwing
-    if (res.status === 401 || res.status === 403) return [];
     const msg =
       typeof payload === 'string'
         ? payload

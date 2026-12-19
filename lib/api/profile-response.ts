@@ -14,7 +14,7 @@ export function confirmProfileChanges(profile: object, changes: object): void {
   const requested = changes as Record<string, unknown>;
   const fields = [
     ['fullName', 'full_name'], ['avatarUrl', 'avatar_url'], ['bio'], ['shortBio', 'short_bio'],
-    ['telegram'], ['email'], ['phone'], ['specialization'], ['groupMeetings', 'group_meetings'],
+    ['telegram'], ['socialUrl'], ['email'], ['phone'], ['specialization'], ['groupMeetings', 'group_meetings'],
   ];
   for (const aliases of fields) {
     const key = aliases.find(name => requested[name] !== undefined);

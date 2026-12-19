@@ -22,6 +22,7 @@ export default function RegisterTutorStep2ScreenWeb() {
   const [shortBio, setShortBio] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
+  const [socialUrl, setSocialUrl] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
   const [specialization, setSpecialization] = useState<string | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -63,14 +64,14 @@ export default function RegisterTutorStep2ScreenWeb() {
         shortBio: shortBio.trim() || undefined,
         bio: about.trim() || undefined,
         hourlyRate: rateValue,
-        groupMeetings: groupMeetings.trim() || undefined,
+        socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim() || undefined,
         specialization: specialization?.trim(),
         avatarUrl,
       };
       if (existing === '1') {
         await submitTutorApplication({
           ...details, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
-          specialization: specialization!.trim(), groupMeetings: groupMeetings.trim(),
+          specialization: specialization!.trim(), socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim(),
         });
       } else {
         await updateTutorProfile(details);
@@ -115,6 +116,8 @@ export default function RegisterTutorStep2ScreenWeb() {
             <PlusField label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
             {rateValue > 0 ? <Text style={styles.hint}>Ваша ставка комиссии будет видна в кабинете наставника.</Text> : null}
 
+            <PlusField label="Соцсети" value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" maxLength={500} />
+            <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
             <PlusField label="Собираете ли вы групповые встречи? Как часто?" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
 
             <View style={styles.fieldWrap}>

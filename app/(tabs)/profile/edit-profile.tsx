@@ -48,6 +48,7 @@ export default function EditProfileScreen() {
   const [telegram, setTelegram] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
+  const [socialUrl, setSocialUrl] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -93,6 +94,7 @@ export default function EditProfileScreen() {
             if (url && !url.startsWith('file://') && !url.startsWith('blob:')) setAvatarUri(url);
             const rate = (p as Record<string, unknown>).hourlyRate ?? (p as Record<string, unknown>).hourly_rate ?? (p as Record<string, unknown>).pricePerHour;
             if (typeof rate === 'number' && rate > 0) setHourlyRate(String(rate));
+            setSocialUrl(p.socialUrl ?? '');
             const gm = pick(p, 'groupMeetings', 'group_meetings');
             if (gm) setGroupMeetings(gm);
           }
@@ -216,6 +218,7 @@ export default function EditProfileScreen() {
           payload.groupMeetings = groupMeetings.trim();
           payload.group_meetings = groupMeetings.trim();
         }
+        payload.socialUrl = socialUrl.trim();
         await updateTutorProfile(payload);
       } else {
         const payload: Record<string, string> = {};
@@ -335,6 +338,9 @@ export default function EditProfileScreen() {
 
           {!isStudent && (
             <>
+              <Text style={styles.label}>Соцсети</Text>
+              <TextInput style={styles.input} value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" autoCapitalize="none" maxLength={500} />
+              <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
               <Text style={styles.label}>Короткое био</Text>
               <View style={styles.inputWithCounter}>
                 <TextInput

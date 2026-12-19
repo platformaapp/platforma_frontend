@@ -41,7 +41,6 @@ type EventFeedItem = { slug?: string;
   id: string;
   title: string;
   description?: string;
-  excerpt?: string;
   coverAlt?: string;
   datetimeStart?: string;
   coverUrl?: string | null;
@@ -145,7 +144,6 @@ export default function EventsScreenWeb() {
       slug: typeof r.slug === 'string' ? r.slug : undefined,
       title: String(r.title ?? ''),
       description: (r.description as string) ?? undefined,
-      excerpt: (r.excerpt as string) || undefined,
       coverAlt: (r.cover_alt as string) || undefined,
       datetimeStart: (r.datetimeStart ?? r.datetime_start ?? r.startAt ?? r.start_at) as string | undefined,
       coverUrl: resolveUrl(r.coverUrl ?? r.cover_url ?? r.imageUrl ?? r.image_url ?? r.cover ?? r.thumbnail ?? r.photo ?? r.photoUrl ?? r.photo_url),
@@ -227,7 +225,8 @@ export default function EventsScreenWeb() {
 
   const filtered = events
     .filter((e) => !activeFormat || e.format === activeFormat)
-    .filter((e) => !activeTag || e.tags?.includes(activeTag));
+    .filter((e) => !activeTag || e.tags?.includes(activeTag))
+    .sort((a, b) => (a.datetimeStart ?? '').localeCompare(b.datetimeStart ?? ''));
 
   function clearTagFilter() {
     router.replace('/events' as any);
@@ -266,7 +265,6 @@ export default function EventsScreenWeb() {
             {item.mentor?.name ? <Text style={styles.cardAuthor} numberOfLines={1}>{item.mentor.name}</Text> : null}
           </View>
           <Text style={[styles.cardTitleText, titleStyle]}>{preventOrphanLastWord(item.title)}</Text>
-          {item.excerpt ? <Text numberOfLines={3} style={[styles.cardExcerpt, isMobile && styles.cardExcerptMobile]}>{item.excerpt}</Text> : null}
           {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
         </View>
       </Pressable>
@@ -285,7 +283,6 @@ export default function EventsScreenWeb() {
           {item.mentor?.name ? <Text style={styles.cardAuthor} numberOfLines={1}>{item.mentor.name}</Text> : null}
         </View>
         <Text style={[styles.cardTitleText, styles.rowTitle]}>{preventOrphanLastWord(item.title)}</Text>
-          {item.excerpt ? <Text numberOfLines={3} style={[styles.cardExcerpt, isMobile && styles.cardExcerptMobile]}>{item.excerpt}</Text> : null}
         {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
       </Pressable>
     );
@@ -372,7 +369,6 @@ export default function EventsScreenWeb() {
                   <View>
                     {item.mentor?.name ? <Text style={styles.mobileAuthor} numberOfLines={1}>{item.mentor.name}</Text> : null}
                     <Text style={styles.mobileTitleText}>{preventOrphanLastWord(item.title)}</Text>
-          {item.excerpt ? <Text numberOfLines={3} style={[styles.cardExcerpt, isMobile && styles.cardExcerptMobile]}>{item.excerpt}</Text> : null}
                   </View>
                   {item.datetimeStart ? <Text style={styles.mobileDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
                 </View>
@@ -436,8 +432,6 @@ export default function EventsScreenWeb() {
 }
 
 const styles = StyleSheet.create({
-  cardExcerpt: { fontFamily: 'Gramatika-Regular', fontSize: 18, lineHeight: 24, color: '#687076', marginTop: 12 },
-  cardExcerptMobile: { fontSize: 14, lineHeight: 18, marginTop: 8 },
   // Отступы страницы — как .container/.page-head на vladyakunin.ru/projects/
   // (--pad:31px, заголовок 106px от шапки).
   scrollContent: { paddingTop: 63, paddingBottom: 24 },

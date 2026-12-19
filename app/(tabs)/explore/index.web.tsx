@@ -129,16 +129,11 @@ export default function MentorsScreenWeb() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [listResult, profileResult, accessResult] = await Promise.allSettled([
-        getPublicTutorList(),
-        getUserProfile(),
-        getCabinetAccess(),
-      ]);
-      const viewer = accessResult.status === 'fulfilled' ? accessResult.value : undefined;
-      setAccess(viewer);
-      setMyId(viewer?.role && profileResult.status === 'fulfilled' ? profileResult.value?.id ?? null : null);
-      if (listResult.status === 'rejected') throw listResult.reason;
-      setTutors(listResult.value);
+      void Promise.all([getUserProfile(), getCabinetAccess()]).then(([profile, viewer]) => {
+        setAccess(viewer);
+        setMyId(viewer.role ? profile?.id ?? null : null);
+      }).catch(() => {});
+      setTutors(await getPublicTutorList());
     } catch {
       setError('Не удалось загрузить наставников');
     } finally {
@@ -147,7 +142,7 @@ export default function MentorsScreenWeb() {
   }, []);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
-  useEffect(() => { setPage(1); }, [activeTag]);
+  useEffect(() => { setPage(1); setCategory(null); }, [activeTag]);
 
   const filteredTutors = tutors
     .filter((t) => !category || t.specialization?.split(',').map((item) => item.trim()).includes(category))
@@ -200,7 +195,7 @@ export default function MentorsScreenWeb() {
           </Pressable>
         ) : null}
 
-        {isMobile ? null : (
+        {isMobile || activeTag ? null : (
           <View style={styles.filtersRow}>
             <View style={styles.filtersGroup}>
               {topicsList.filter((c) => c !== LAST_TOPIC_RIGHT_ALIGNED).map((c) => {
@@ -276,7 +271,7 @@ export default function MentorsScreenWeb() {
           </>
         )}
 
-        {isMobile && showApplication ? (
+        {isMobile && !activeTag && showApplication ? (
           <Pressable style={[styles.becomeTutorButton, isApplicationPending && styles.applicationPending]} disabled={isApplicationPending} onPress={apply}>
             <Text style={styles.becomeTutorButtonText}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
           </Pressable>

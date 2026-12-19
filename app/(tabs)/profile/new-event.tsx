@@ -158,8 +158,7 @@ export default function NewEventScreen() {
         ...(coverUrl ? { coverUrl } : {}),
       });
       clearTimeout(timer);
-      setStatusMessage('Событие отправлено на модерацию');
-      setTimeout(() => router.back(), 800);
+      setStatusMessage('Постараемся всё проверить быстрее, чем вы успеете заварить себе ромашковый чай. А пока карточка события уже доступна в разделе «Мои записи».');
     } catch (e: any) {
       clearTimeout(timer);
       if (e instanceof AuthError || e?.name === 'AuthError') {
@@ -435,15 +434,15 @@ export default function NewEventScreen() {
           )}
         </Pressable>
 
-        {statusMessage ? <Text style={styles.statusMessage}>{statusMessage}</Text> : null}
+        {statusMessage ? <Text style={styles.statusMessage}><Text style={{ fontWeight: 'bold' }}>Почти всё готово!</Text>{'\n'}{statusMessage}</Text> : null}
 
         <Pressable
           style={[styles.createButton, isSubmitting && styles.createButtonDisabled]}
-          onPress={handleCreate}
+          onPress={statusMessage ? () => router.replace('/myevents') : handleCreate}
           disabled={isSubmitting}
         >
           <Text style={styles.createButtonText}>
-            {isSubmitting ? 'Создание...' : 'Создать событие'}
+            {statusMessage ? 'Мои записи' : isSubmitting ? 'Создание...' : 'Создать событие'}
           </Text>
         </Pressable>
       </ScrollView>

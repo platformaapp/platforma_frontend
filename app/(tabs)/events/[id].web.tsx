@@ -1032,7 +1032,7 @@ const styles = StyleSheet.create({
   // заголовка (25/28), и у каждого блока свой случайный отступ (0, 20+24,
   // 16, 40).
   titleMobile: { fontSize: 30, lineHeight: 30, marginBottom: 24 },
-  eventMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, marginBottom: 24 },
+  eventMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, rowGap: 8, marginBottom: 24 },
   eventMetaGroup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, rowGap: 8 },
   eventTags: { flexGrow: 1, maxWidth: '100%', justifyContent: 'flex-end' },
   eventFormatText: { fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', fontWeight: 'normal', color: '#687076' },

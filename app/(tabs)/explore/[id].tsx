@@ -88,6 +88,7 @@ export default function TutorCardScreen() {
   const [displayName, setDisplayName] = useState('');
   const [displayBio, setDisplayBio] = useState('');   // long bio for body text
   const [displayRole, setDisplayRole] = useState(''); // shortBio for role label
+  const [socialUrl, setSocialUrl] = useState('');
   const [displayPrice, setDisplayPrice] = useState(''); // hourlyRate
   const [avatarUrl, setAvatarUrl] = useState('');
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -137,6 +138,7 @@ export default function TutorCardScreen() {
         if (!active || !tutor) return;
         const id = tutor.id;
         setId(id);
+        setSocialUrl((tutor as { socialUrl?: string }).socialUrl ?? '');
         setProfileUrl('https://platformaapp.ru' + mentorPath(tutor));
         setIsOwnProfile(profile?.id === id);
         if (active && tutor) {
@@ -320,6 +322,11 @@ export default function TutorCardScreen() {
           </View>
         ) : null}
 
+        {/^https?:\/\//i.test(socialUrl) ? (
+          <Pressable onPress={() => void Linking.openURL(socialUrl)}>
+            <Text style={styles.priceValue}>Соцсети</Text>
+          </Pressable>
+        ) : null}
         {displayPrice ? (
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>Стоимость консультации</Text>

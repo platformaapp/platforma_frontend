@@ -3,7 +3,7 @@ import { updateTutorProfile } from '@/lib/api/tutor';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -20,6 +20,7 @@ export default function RegisterTutorStep2Screen() {
   const [specialization, setSpecialization] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
+  const [socialUrl, setSocialUrl] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,7 +66,7 @@ export default function RegisterTutorStep2Screen() {
     setIsSubmitting(true);
     try {
       const avatarUrl = await uploadEventImage(avatarUri);
-      await updateTutorProfile({ avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
+      await updateTutorProfile({ avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
       router.replace('/tutor-application-sent');
     } catch (e: any) {
       Alert.alert('Ошибка', e?.message ?? 'Неизвестная ошибка');
@@ -163,6 +164,10 @@ export default function RegisterTutorStep2Screen() {
               <ThemedText style={styles.commissionText}>Ваша ставка комиссии будет видна в кабинете наставника.</ThemedText>
             ) : null}
           </View>
+
+          <Text>Соцсети</Text>
+          <TextInput style={styles.input} value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" autoCapitalize="none" maxLength={500} />
+          <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
 
           <TextInput
             placeholder="Специализация"

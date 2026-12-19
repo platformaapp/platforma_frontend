@@ -127,6 +127,7 @@ export default function ProfileScreenWeb() {
   const [studentApplication, setStudentApplication] = useState<TutorApplicationStatus>();
   const [pendingCard, setPendingCard] = useState<Awaited<ReturnType<typeof getPendingCardBinding>>>();
   const [hourlyRate, setHourlyRate] = useState('');
+  const [socialUrl, setSocialUrl] = useState('');
   const [specialization, setSpecialization] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [avatarChanged, setAvatarChanged] = useState(false);
@@ -268,6 +269,7 @@ export default function ProfileScreenWeb() {
           setBio(tp.bio ?? '');
           setShortBio(tp.shortBio ?? tp.short_bio ?? '');
           setSpecialization(tp.specialization ?? null);
+          setSocialUrl(tp.socialUrl ?? '');
           setTelegram(tp.telegram ?? '');
           setApplicationStatus(tp.applicationStatus ?? null);
           setCommissionRate(tp.consultationCommissionRate ?? null);
@@ -844,7 +846,7 @@ export default function ProfileScreenWeb() {
     setTutorSaveOk(false);
     try {
       const saved = await updateTutorProfile({
-        fullName, bio, shortBio, telegram,
+        fullName, bio, shortBio, telegram, socialUrl: socialUrl.trim(),
         avatarUrl: avatarChanged ? avatarUrl : undefined,
         hourlyRate: hourlyRate ? Number(hourlyRate) : undefined,
         specialization: specialization?.trim() ?? '',
@@ -855,6 +857,7 @@ export default function ProfileScreenWeb() {
       setAvatarUrl(saved.avatarUrl ?? saved.avatar_url ?? '');
       setTelegram(saved.telegram ?? '');
       setSpecialization(saved.specialization ?? '');
+      setSocialUrl(saved.socialUrl ?? '');
       setAvatarChanged(false);
       setTutorSaveOk(true);
       setTutorEditModalVisible(false);
@@ -1312,6 +1315,8 @@ export default function ProfileScreenWeb() {
               {/* Без этого поля специализация наставника никогда не устанавливалась
                   и не менялась после регистрации — наставник навсегда выпадал из
                   всех фильтров рубрикатора на /explore. */}
+              <FieldWithPlus label="Соцсети" value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" maxLength={500} />
+              <Text style={styles.hint}>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
               <FieldWithPlus label="Специализация" value={specialization ?? ''} onChangeText={setSpecialization} maxLength={1000} placeholder="Например: кино, искусство" />
               <Text style={styles.hint}>Специализации через запятую</Text>
               <Text style={styles.fieldLabel}>Фото</Text>
@@ -1424,7 +1429,6 @@ export default function ProfileScreenWeb() {
               </View>
               <Text style={{ color: '#687076', marginVertical: 8 }}>Хэштеги</Text>
               <AdminTagsInput {...eventTags.input} placeholder="Например, #кино #город" />
-              <Text style={styles.hint}>Разделяйте теги запятыми или начинайте каждый со знака #.</Text>
               <Text style={styles.fieldLabel}>Обложка</Text>
               <Pressable style={styles.fieldInputWrap} onPress={handlePickCover}>
                 {eventCoverUri ? <Image source={{ uri: eventCoverUri }} style={styles.avatarThumb} /> : (
@@ -1450,10 +1454,10 @@ export default function ProfileScreenWeb() {
         <Pressable style={styles.overlay} onPress={() => setEventCreated(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
-              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Событие на модерации</Text>
+              <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Почти всё готово!</Text>
               <Pressable onPress={() => setEventCreated(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
             </View>
-            <Text style={styles.withdrawMessage}>Статус заявки и карточка доступны в «Моих записях». В афише событие появится после одобрения.</Text>
+            <Text style={styles.withdrawMessage}>Постараемся всё проверить быстрее, чем вы успеете заварить себе ромашковый чай. А пока карточка события уже доступна в разделе «Мои записи».</Text>
           </Pressable>
         </Pressable>
       </Modal>
