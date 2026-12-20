@@ -340,17 +340,18 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
     return () => { active = false; };
   }, [payment, paymentEventId]);
 
-  async function handleRegister() {
+  async function handleRegister(useNewCard = false) {
     if (!event || isRegistering || !event.isPublic) return;
     setIsRegistering(true);
     setRegisterError('');
     try {
-      const [token, cards] = await Promise.all([getAuthToken(), getPaymentMethods().catch(() => [] as PaymentMethod[])]);
+      const [token, cards] = await Promise.all([getAuthToken(), useNewCard ? Promise.resolve([] as PaymentMethod[]) : getPaymentMethods().catch(() => [] as PaymentMethod[])]);
       if (!token) { router.push(`/login?redirect=${encodeURIComponent(eventPath(event))}` as any); return; }
 
       const defaultCard = cards.find((c) => c.isDefault) ?? cards[0] ?? null;
       const body: Record<string, unknown> = {};
-      if (defaultCard) body.payment_method_id = defaultCard.id;
+      if (useNewCard) body.payment_method_id = 'new-card';
+      else if (defaultCard) body.payment_method_id = defaultCard.id;
 
       const res = await fetch(`${endpoints.events}/${event.id}/register`, {
         method: 'POST',
@@ -742,7 +743,16 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
 
             {event.description ? <Text style={styles.description}>{parseInlineMarkdown(event.description)}</Text> : null}
 
-            {registerError ? <Text style={styles.errorText}>{registerError}</Text> : null}
+            {registerError ? (
+                <View>
+                  <Text style={styles.errorText}>{registerError}</Text>
+                  {event.price && event.price > 0 && !event.isRegistered && event.isPublic ? (
+                    <Pressable onPress={() => void handleRegister(true)} disabled={isRegistering}>
+                      <Text style={styles.errorText}>Оплатить другой картой</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
 
             {isOwnEvent ? (
               ownerActions(true)
@@ -755,7 +765,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
                     </Pressable>
                   )
                 ) : (
-                  <Pressable style={[styles.chipButton, isRegistering && styles.btnDisabled]} onPress={handleRegister} disabled={isRegistering || !event.isPublic}>
+                  <Pressable style={[styles.chipButton, isRegistering && styles.btnDisabled]} onPress={() => void handleRegister()} disabled={isRegistering || !event.isPublic}>
                     <Text style={styles.chipButtonText}>{isRegistering ? 'Регистрируем…' : 'Зарегистрироваться'}</Text>
                   </Pressable>
                 )}
@@ -779,7 +789,16 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
             {event.moderationComment ? <Text style={styles.description}>{event.moderationComment}</Text> : null}
               {event.description ? <Text style={styles.description}>{parseInlineMarkdown(event.description)}</Text> : null}
 
-              {registerError ? <Text style={styles.errorText}>{registerError}</Text> : null}
+              {registerError ? (
+                <View>
+                  <Text style={styles.errorText}>{registerError}</Text>
+                  {event.price && event.price > 0 && !event.isRegistered && event.isPublic ? (
+                    <Pressable onPress={() => void handleRegister(true)} disabled={isRegistering}>
+                      <Text style={styles.errorText}>Оплатить другой картой</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
 
               <View style={styles.actionsRow}>
                 {isOwnEvent ? (
@@ -793,7 +812,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
                         </Pressable>
                       )
                     ) : (
-                      <Pressable style={styles.actionLinkWrapper} onPress={handleRegister} disabled={isRegistering || !event.isPublic}>
+                      <Pressable style={styles.actionLinkWrapper} onPress={() => void handleRegister()} disabled={isRegistering || !event.isPublic}>
                         <Text style={[styles.actionLink, isRegistering && styles.actionLinkDisabled]}>{isRegistering ? 'Регистрируем…' : 'Зарегистрироваться'}</Text>
                       </Pressable>
                     )}
