@@ -113,6 +113,7 @@ export default function ProfileScreenWeb() {
   // границе 320px, и было не прокрутить до него колесом мыши (вложенный
   // ScrollView внутри модалки). Берём высоту от окна, чтобы длинные формы
   // показывали больше полей сразу, не упираясь в небо на маленьких экранах.
+  const profileFormMaxHeight = Math.max(120, Math.min(560, windowHeight - 160));
   const modalScrollMaxHeight = Math.max(320, Math.min(560, windowHeight - 260));
   const [role, setRole] = useState<'student' | 'tutor'>('student');
   const [loading, setLoading] = useState(true);
@@ -1115,24 +1116,29 @@ export default function ProfileScreenWeb() {
         <Modal transparent animationType="fade" visible={editModalVisible} onRequestClose={() => setEditModalVisible(false)}>
           <Pressable style={styles.overlay} onPress={() => setEditModalVisible(false)}>
             <Pressable style={styles.modalCard} onPress={() => {}}>
-              <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
-                <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Изменить данные</Text>
-                <Pressable onPress={() => setEditModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
-              </View>
-              <FieldWithPlus label="Имя" value={fullName} onChangeText={setFullName} />
-              <FieldWithPlus label="Почта" value={email} editable={false} />
-              <FieldWithPlus label="Телеграм" value={telegram} onChangeText={setTelegram} autoCapitalize="none" placeholder="Телеграм без @" />
-              <Text style={styles.fieldLabel}>Фото</Text>
-              <Pressable style={styles.avatarRow} accessibilityLabel="Изменить фото профиля" disabled={avatarUploading} onPress={handlePickAvatar}>
-                {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarThumb} /> : <View style={[styles.avatarThumb, styles.avatarThumbPlaceholder]} />}
-              </Pressable>
-              {avatarUploading ? <Text>Загружаем фото…</Text> : null}
-              {avatarError ? <Text style={styles.errorText}>{avatarError}</Text> : null}
-              <Text style={styles.fieldLabel}>Пароль</Text>
-              <Pressable onPress={() => { setEditModalVisible(false); setPasswordError(''); setPasswordModalVisible(true); }}>
-                <Text style={styles.passwordDots}>*********</Text>
-              </Pressable>
-              {editError ? <Text style={styles.errorText}>{editError}</Text> : null}
+              <ScrollView
+                style={[styles.profileFormScroll, { maxHeight: profileFormMaxHeight }]}
+                {...({ dataSet: { profileFormScroll: 'true' } } as any)}
+              >
+                <View style={[styles.modalHeaderRow, styles.modalHeaderRowSpread]}>
+                  <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Изменить данные</Text>
+                  <Pressable onPress={() => setEditModalVisible(false)}><Text style={styles.backArrow}>✕</Text></Pressable>
+                </View>
+                <FieldWithPlus label="Имя" value={fullName} onChangeText={setFullName} />
+                <FieldWithPlus label="Почта" value={email} editable={false} />
+                <FieldWithPlus label="Телеграм" value={telegram} onChangeText={setTelegram} autoCapitalize="none" placeholder="Телеграм без @" />
+                <Text style={styles.fieldLabel}>Фото</Text>
+                <Pressable style={styles.avatarRow} accessibilityLabel="Изменить фото профиля" disabled={avatarUploading} onPress={handlePickAvatar}>
+                  {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarThumb} /> : <View style={[styles.avatarThumb, styles.avatarThumbPlaceholder]} />}
+                </Pressable>
+                {avatarUploading ? <Text>Загружаем фото…</Text> : null}
+                {avatarError ? <Text style={styles.errorText}>{avatarError}</Text> : null}
+                <Text style={styles.fieldLabel}>Пароль</Text>
+                <Pressable onPress={() => { setEditModalVisible(false); setPasswordError(''); setPasswordModalVisible(true); }}>
+                  <Text style={styles.passwordDots}>*********</Text>
+                </Pressable>
+                {editError ? <Text style={styles.errorText}>{editError}</Text> : null}
+              </ScrollView>
               <Pressable style={[styles.modalSaveLink, editSaving && styles.btnDisabled]} onPress={handleSaveStudentEdit} disabled={editSaving || avatarUploading || !!avatarError}>
                 <Text style={styles.modalSaveText}>{editSaving ? 'Сохраняем…' : 'Сохранить'}</Text>
               </Pressable>
@@ -1303,7 +1309,10 @@ export default function ProfileScreenWeb() {
       <Modal transparent animationType="fade" visible={tutorEditModalVisible} onRequestClose={() => setTutorEditModalVisible(false)}>
         <Pressable style={styles.overlay} onPress={() => setTutorEditModalVisible(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
-            <ScrollView style={[styles.slotsModalScroll, { maxHeight: modalScrollMaxHeight }]}>
+            <ScrollView
+              style={[styles.profileFormScroll, { maxHeight: profileFormMaxHeight }]}
+              {...({ dataSet: { profileFormScroll: 'true' } } as any)}
+            >
               <Text style={[styles.modalTitle, isMobile && styles.modalTitleMobile]}>Изменение данных</Text>
               <FieldWithPlus label="Имя" value={fullName} onChangeText={setFullName} />
               <FieldWithPlus label="Описание" value={shortBio} onChangeText={setShortBio} />
@@ -2015,7 +2024,7 @@ const styles = StyleSheet.create({
   // (components/web/plus-field.tsx), для визуальной согласованности.
   // Переопределение размера текста общего PlusField/FieldWithPlus — во всех
   // попапах этой страницы текст 18px, кроме заголовка модалки.
-  popupFieldLabel: { fontStyle: 'normal', fontSize: 14, lineHeight: 18, color: '#687076' },
+  popupFieldLabel: { fontStyle: 'normal', fontSize: 12, lineHeight: 16, color: '#707880' },
   popupFieldInput: { fontSize: 18, lineHeight: 22 },
   plusFieldWrap: { marginBottom: 24 },
   // Поднимаем поле над соседями по стеку, пока его попап открыт — иначе
@@ -2133,6 +2142,7 @@ const styles = StyleSheet.create({
 
   // Slots modal ("Редактировать слоты для записи")
   slotsModalCard: { maxWidth: 640, maxHeight: '95%' },
+  profileFormScroll: { marginBottom: 12, paddingRight: 12 },
   slotsModalScroll: { maxHeight: 320, marginBottom: 12 },
   modalFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
   modalCancelText: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
@@ -2144,7 +2154,7 @@ const styles = StyleSheet.create({
   tabTextActive: { color: '#010101', fontFamily: 'Gramatika-Regular', fontWeight: 'normal' },
   card: { borderWidth: 1, borderColor: '#E5E5E5', padding: 24, maxWidth: 560 },
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E5E5E5', marginBottom: 16 },
-  fieldLabel: { fontStyle: 'normal', fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#687076', marginTop: 12, marginBottom: 8 },
+  fieldLabel: { fontStyle: 'normal', fontSize: 12, lineHeight: 16, fontFamily: 'Gramatika-Regular', color: '#707880', marginTop: 12, marginBottom: 8 },
   fieldValue: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#010101' },
   eventTopicsRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 8, marginTop: 8, marginBottom: 8 },
   eventTopicPillText: { fontFamily: 'Gramatika-Regular', fontSize: 18, color: '#838383' },

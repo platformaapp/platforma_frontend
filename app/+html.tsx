@@ -60,6 +60,10 @@ export default function Root({ children }: { children: React.ReactNode }) {
             #root { display: flex; }
             [data-site-content="true"] { scrollbar-width: none; -ms-overflow-style: none; }
             [data-site-content="true"]::-webkit-scrollbar { display: none; width: 0; height: 0; }
+            [data-profile-form-scroll="true"] { overflow-y: scroll; scrollbar-width: auto; scrollbar-color: #9ba3ab #f0f1f2; scrollbar-gutter: stable; }
+            [data-profile-form-scroll="true"]::-webkit-scrollbar { width: 10px; }
+            [data-profile-form-scroll="true"]::-webkit-scrollbar-track { background: #f0f1f2; }
+            [data-profile-form-scroll="true"]::-webkit-scrollbar-thumb { background: #9ba3ab; border: 2px solid #f0f1f2; border-radius: 8px; }
             [data-site-page="true"] > div:has([data-site-footer="true"]),
             [data-site-page="true"] div:has(> [data-site-footer="true"]) { flex-grow: 1; }
             [data-site-footer="true"] { flex-shrink: 0; }
