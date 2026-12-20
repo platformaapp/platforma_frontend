@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   // filterPillRight на /events — то же значение marginRight).
   // Активный фильтр по тегу (переход по клику на #хэштег на странице
   // наставника, см. TagList/onTagPress) — чип с крестиком сбрасывает фильтр.
-  activeTagChip: { alignSelf: 'flex-start', marginTop: 12, marginBottom: 24 },
+  activeTagChip: { alignSelf: 'flex-start', marginTop: 12, marginBottom: 32 },
   activeTagChipText: { fontFamily: 'Gramatika-Regular', fontSize: 16, color: '#687076' },
   filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 80, marginTop: 68 },
   filtersGroup: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 46, rowGap: 12, flexShrink: 1 },

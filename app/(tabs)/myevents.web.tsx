@@ -1,3 +1,4 @@
+import { getUserProfile } from '@/lib/auth';
 import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { useHydrated } from '@/components/web/use-site-width';
 import { slotDateTimeMs, toMoscowSlot } from '@/lib/slots-utils';
@@ -158,7 +159,7 @@ function MyEventsList() {
 
   const load = useCallback(async () => {
     try {
-      const { role: userRole } = await getCabinetAccess();
+      const [{ role: userRole }, profile] = await Promise.all([getCabinetAccess(), getUserProfile()]);
       if (!userRole) { setLoading(false); return; }
       setRole(userRole);
       setError('');
@@ -181,7 +182,6 @@ function MyEventsList() {
       if (eventsRes.status === 'fulfilled') {
         const allItems = eventsRes.value;
         setEvents(allItems.filter((e) => e.type !== 'session_based'));
-        const sessionRole = (userRole === 'tutor' ? 'tutor' : 'student') as 'student' | 'tutor';
         for (const e of allItems.filter((it) => it.type === 'session_based')) {
           const eid = String(e.id ?? '');
           if (seenIds.has(eid)) continue;
@@ -198,7 +198,7 @@ function MyEventsList() {
               // avatarUrl/avatar_url — те оставлены фолбэком на случай другой формы.
               avatarUrl: resolveUploadUrl((ta.avatar ?? ta.avatarUrl ?? ta.avatar_url) as string | undefined),
             } : undefined,
-            _viewerRole: sessionRole,
+            _viewerRole: profile?.id && String(ta?.id ?? '') === profile.id ? 'tutor' : 'student',
           });
         }
       } else {
@@ -213,11 +213,11 @@ function MyEventsList() {
           const id = String(b.id ?? '');
           if (b.status === 'cancelled' || seenIds.has(id)) continue;
           seenIds.add(id);
-          const viewerRole = (b.my_role === 'student' || b.my_role === 'tutor') ? b.my_role : (userRole === 'tutor' ? 'tutor' : 'student');
+          const viewerRole = (b.my_role === 'student' || b.my_role === 'tutor') ? b.my_role : (profile?.id && (b.tutorId ?? b.tutor_id ?? b.tutor?.id) === profile.id ? 'tutor' : 'student');
           mergedBookings.push({ ...b, videoUrl: b.videoUrl ?? b.video_url, _viewerRole: viewerRole });
         }
       }
-      setBookings(mergedBookings);
+      setBookings(mergedBookings.filter(booking => booking.status !== 'pending' && booking.status !== 'cancelled'));
     } catch (e: any) {
       if (isAuthError(e)) { router.replace('/login' as any); return; }
       setEvents([]); setBookings([]);
@@ -298,8 +298,8 @@ function MyEventsList() {
     return d ? slotDateTimeMs(d, t ?? '00:00') : Infinity;
   };
 
-  const upcomingEvents = [...events].filter((e) => getEventMs(e) >= now).sort((a, b) => getEventMs(a) - getEventMs(b));
-  const pastEvents = [...events].filter((e) => getEventMs(e) < now).sort((a, b) => getEventMs(b) - getEventMs(a));
+  const upcomingEvents = [...events].filter((e) => getEventMs(e) >= now - 15 * 60000).sort((a, b) => getEventMs(a) - getEventMs(b));
+  const pastEvents = [...events].filter((e) => getEventMs(e) < now - 15 * 60000).sort((a, b) => getEventMs(b) - getEventMs(a));
   const upcomingBookings = [...bookings].filter((b) => getBookingMs(b) >= now).sort((a, b) => getBookingMs(a) - getBookingMs(b));
   const pastBookings = [...bookings].filter((b) => getBookingMs(b) < now).sort((a, b) => getBookingMs(b) - getBookingMs(a));
 
@@ -332,9 +332,16 @@ function MyEventsList() {
   }, [showRecommended, activeTab]);
 
   // "Открыть видео" в шапке — ведёт на ближайшую предстоящую личную встречу, если она есть.
-  const nextBooking = upcomingBookings.find(b => b.status !== 'pending');
-  const nextBookingMs = nextBooking ? getBookingMs(nextBooking) : null;
-  const meetingStarted = nextBookingMs != null && nextBookingMs <= now;
+  const nextEvent = upcomingEvents.find(event => Number.isFinite(getEventMs(event)) && event.status !== 'cancelled');
+  const nextBooking = upcomingBookings.find(booking => Number.isFinite(getBookingMs(booking)));
+  const showEvent = !!nextEvent && (!nextBooking || getEventMs(nextEvent) <= getBookingMs(nextBooking));
+  const nearestMs = showEvent ? getEventMs(nextEvent!) : nextBooking ? getBookingMs(nextBooking) : null;
+  const meetingStarted = nearestMs != null && nearestMs <= now;
+
+  function openNearest() {
+    if (showEvent && nextEvent) router.push(accountEventPath(nextEvent.id) as any);
+    else if (nextBooking) void joinBooking(nextBooking, `Личная встреча с ${otherPartyOf(nextBooking).name}`);
+  }
 
   function otherPartyOf(b: BookingItem) {
     const isViewerTutor = b._viewerRole === 'tutor';
@@ -593,13 +600,13 @@ function MyEventsList() {
       <View style={[styles.pageContent, isMobile && styles.pageContentMobile]}>
         <View style={styles.titleRow}>
           <Text style={[styles.title, isMobile && styles.titleMobile]}>Мои записи</Text>
-          {nextBooking && !isMobile ? (
+          {nearestMs !== null && !isMobile ? (
             <View style={styles.headerVideoBlock}>
-              <Pressable style={styles.headerVideoButton} onPress={() => joinBooking(nextBooking, `Личная встреча с ${otherPartyOf(nextBooking).name}`)}>
-                <Text style={styles.headerVideoButtonText}>Открыть видео</Text>
+              <Pressable style={styles.headerVideoButton} onPress={openNearest}>
+                <Text style={styles.headerVideoButtonText}>{showEvent ? 'Открыть событие' : 'Открыть видео'}</Text>
               </Pressable>
               <Text style={styles.headerCountdownText}>
-                {meetingStarted ? 'Встреча уже идёт, присоединяйся!' : `До ближайшего события:\n${formatCountdown(nextBookingMs!)}`}
+                {meetingStarted ? 'Встреча уже идёт, присоединяйся!' : `До ближайшего события:\n${formatCountdown(nearestMs!)}`}
               </Text>
             </View>
           ) : null}
@@ -639,16 +646,16 @@ function MyEventsList() {
               ? (activeTab === 'events' ? renderEventsGrid(upcomingEvents) : renderBookingGroups(upcomingBookings))
               : recommendedBlock}
 
-            {nextBooking && isMobile ? (
+            {nearestMs !== null && isMobile ? (
               <View style={styles.mobileVideoBar}>
                 <View style={styles.mobileVideoBarTextRow}>
                   <Text style={styles.mobileVideoBarIcon}>🎥</Text>
                   <Text style={styles.mobileVideoBarText}>
-                    {meetingStarted ? 'Встреча уже идёт, присоединяйся!' : `До ближайшего события: ${formatCountdown(nextBookingMs!)}`}
+                    {meetingStarted ? 'Встреча уже идёт, присоединяйся!' : `До ближайшего события: ${formatCountdown(nearestMs!)}`}
                   </Text>
                 </View>
-                <Pressable style={styles.mobileVideoBarButton} onPress={() => joinBooking(nextBooking, `Личная встреча с ${otherPartyOf(nextBooking).name}`)}>
-                  <Text style={styles.mobileVideoBarButtonText}>Открыть видео</Text>
+                <Pressable style={styles.mobileVideoBarButton} onPress={openNearest}>
+                  <Text style={styles.mobileVideoBarButtonText}>{showEvent ? 'Открыть событие' : 'Открыть видео'}</Text>
                 </Pressable>
               </View>
             ) : null}

@@ -581,10 +581,9 @@ export default function TutorCardScreenWeb() {
               {/* Без data-mentor-avatar — на собственной странице наставника
                   фото всегда цветное (чб-эффект — только в сетке на
                   /explore, см. комментарий у правила в app/+html.tsx). */}
-              <Image source={imageSource} style={styles.avatarMobile} />
+              <View style={styles.avatarWithSocial}><Image source={imageSource} style={styles.avatarMobile} />{socialLink}</View>
               <View style={styles.headerInfoMobile}>
                 {roleLine}
-                {socialLink}
                 {displayPrice ? (
                   <View>
                     <Text style={styles.priceTextMobile}>Стоимость консультации</Text>
@@ -615,7 +614,6 @@ export default function TutorCardScreenWeb() {
             <View style={styles.actionsRowContainer}>
               <Text style={styles.name}>{displayName || 'Наставник'}</Text>
               {roleLine}
-                {socialLink}
               {displayBio ? <Text style={styles.bio}>{parseInlineMarkdown(displayBio)}</Text> : null}
 
               {displayPrice ? (
@@ -632,8 +630,9 @@ export default function TutorCardScreenWeb() {
                 </Text>
               ) : null}
             </View>
-            <View style={styles.avatarLargeBox}>
-              <Image source={imageSource} style={styles.avatarLarge} resizeMode="cover" />
+            <View style={styles.avatarWithSocial}>
+              <View style={styles.avatarLargeBox}><Image source={imageSource} style={styles.avatarLarge} resizeMode="cover" /></View>
+              {socialLink}
             </View>
           </View>
         )}
@@ -667,6 +666,7 @@ const styles = StyleSheet.create({
   // at its right edge at every desktop viewport, instead of stopping at 1215px.
   desktopGrid: { display: 'grid', gridTemplateColumns: 'minmax(0, 659px) 285px', columnGap: 32, justifyContent: 'space-between', width: EVENT_GRID.featuredVisibleWidth, position: 'relative' } as any,
   // Keep the existing portrait size; position is controlled by desktopGrid.
+  avatarWithSocial: { gap: 12, flexShrink: 0 },
   avatarLargeBox: { width: '100%', height: 345, position: 'relative', backgroundColor: '#E5E5E5' },
   avatarLarge: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
 

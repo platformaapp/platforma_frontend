@@ -99,7 +99,8 @@ function normalizeEvent(raw: Record<string, unknown>): EventDetail {
   } : undefined;
   const cupRaw = (r.currentUserParticipation ?? r.current_user_participation) as Record<string, unknown> | undefined;
   const cupStatus = (cupRaw?.status as string | undefined)?.toLowerCase();
-  const registeredFromCup = cupStatus ? ['registered', 'confirmed', 'active', 'paid', 'attended', 'completed', 'pending'].includes(cupStatus) : false;
+  const cupPayment = cupRaw?.payment_status ?? cupRaw?.paymentStatus;
+  const registeredFromCup = cupStatus ? ['registered', 'confirmed', 'active', 'paid', 'attended', 'completed'].includes(cupStatus) : false;
 
   const maxParticipantsRaw = r.maxParticipants ?? r.max_participants;
   const maxParticipants = typeof maxParticipantsRaw === 'number' ? maxParticipantsRaw : typeof maxParticipantsRaw === 'string' ? parseInt(maxParticipantsRaw, 10) : undefined;
@@ -127,7 +128,7 @@ function normalizeEvent(raw: Record<string, unknown>): EventDetail {
     category: (r.category as string) ?? null,
     format: resolveFormat(r),
     mentor,
-    isRegistered: isRegisteredOnEventItem(r) || registeredFromCup,
+    isRegistered: !['pending', 'failed', 'refunded'].includes(String(cupPayment)) && (isRegisteredOnEventItem(r) || registeredFromCup),
     maxParticipants: Number.isFinite(maxParticipants) ? maxParticipants : undefined,
     hasPaidRegistrations,
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : undefined,
@@ -187,7 +188,7 @@ function stripLeadingZeroTime(t: string): string {
 export default function EventDetailScreenWeb({ accountEventId }: { accountEventId?: string } = {}) {
   const router = useRouter();
   const isMobile = useIsMobileWeb();
-  const { id: routeId } = useLocalSearchParams<{ id: string }>();
+  const { id: routeId, payment } = useLocalSearchParams<{ id: string; payment?: string }>();
   const identifier = accountEventId ?? publicId(routeId);
   const [revision, setRevision] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
@@ -258,7 +259,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
         const normalized = normalizeEvent(data);
         if (active) {
           setEvent(normalized);
-          if (!accountEventId && normalized.isPublic && normalized.slug && routeId !== normalized.slug) router.replace(eventPath(normalized) as any);
+          if (!accountEventId && normalized.isPublic && normalized.slug && routeId !== normalized.slug) router.replace((eventPath(normalized) + (payment === 'callback' ? '?payment=callback' : '')) as any);
         }
 
         // API события отдаёт для наставника только bio (полный текст) и не
@@ -282,7 +283,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
       }
     })();
     return () => { active = false; };
-  }, [identifier, accountEventId, revision, routeId, router]);
+  }, [identifier, accountEventId, revision, routeId, router, payment]);
 
   // "Окей, что ещё" — 3 последних события (по ленте, из неё же берутся
   // карточки на /events), кроме текущего.
@@ -313,6 +314,32 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
     return () => { active = false; };
   }, [id]);
 
+  const paymentEventId = event?.id;
+  useEffect(() => {
+    if (payment !== 'callback' || !paymentEventId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token) return;
+        const response = await fetch(`${endpoints.studentPayments}/event/${paymentEventId}/status`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error('Не удалось проверить оплату события.');
+        const result = await response.json();
+        if (!active) return;
+        if (result.paymentStatus === 'paid') {
+          setEvent(previous => previous ? { ...previous, isRegistered: true } : previous);
+        } else {
+          setRegisterError(result.paymentError ?? 'Оплата ещё не подтверждена. Обновите страницу через минуту.');
+        }
+      } catch {
+        if (active) setRegisterError('Не удалось проверить оплату события. Попробуйте позже.');
+      }
+    })();
+    return () => { active = false; };
+  }, [payment, paymentEventId]);
+
   async function handleRegister() {
     if (!event || isRegistering || !event.isPublic) return;
     setIsRegistering(true);
@@ -333,7 +360,6 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        if (res.status === 409) { setEvent((prev) => prev ? { ...prev, isRegistered: true } : prev); return; }
         throw new Error(data?.message ?? `Ошибка регистрации (${res.status})`);
       }
 
@@ -833,7 +859,7 @@ export default function EventDetailScreenWeb({ accountEventId }: { accountEventI
               <Text style={styles.cancelCloseText}>✕</Text>
             </Pressable>
             <Text style={styles.cancelModalTitle}>Вы действительно хотите отменить событие?</Text>
-            <Text style={styles.cancelModalText}>Участники получат уведомление. Если есть платежи, потребуется помощь поддержки с возвратом.</Text>
+            <Text style={styles.cancelModalText}>Участники получат уведомление. За оплаченные билеты будет оформлен полный возврат.</Text>
             {deleteError ? <Text style={styles.errorText}>{deleteError}</Text> : null}
             <View style={styles.cancelModalActions}>
               <Pressable onPress={() => setDeleteStep('none')}>

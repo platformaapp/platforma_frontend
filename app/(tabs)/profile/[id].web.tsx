@@ -872,7 +872,9 @@ export default function ProfileScreenWeb() {
     try {
       await deleteTutorSlot(id);
       setSlots((prev) => prev.filter((s) => s.id !== id));
-    } catch { /* ignore — slot stays in list, user can retry */ }
+    } catch (error) {
+      setSlotsSaveError(error instanceof Error ? error.message : 'Не удалось удалить слот.');
+    }
   }
 
   function closeSlotsModal() {

@@ -139,13 +139,12 @@ function normalizeEvent(raw: Record<string, unknown>): EventDetail {
   } : undefined;
 
   // Registration flag — check both top-level fields and current_user_participation
-  // payment_status "pending" also means registered (payment in processing)
   const cupStatus = currentUserParticipation?.status?.toLowerCase();
   const cupPayStatus = currentUserParticipation?.paymentStatus?.toLowerCase();
   const registeredFromCup = cupStatus
-    ? ['registered', 'confirmed', 'active', 'paid', 'attended', 'completed', 'pending'].includes(cupStatus)
-    : (['paid', 'pending'].includes(cupPayStatus ?? ''));
-  const isRegistered = isRegisteredOnEventItem(r) || registeredFromCup;
+    ? ['registered', 'confirmed', 'active', 'paid', 'attended', 'completed'].includes(cupStatus)
+    : cupPayStatus === 'paid';
+  const isRegistered = !['pending', 'failed', 'refunded'].includes(cupPayStatus ?? '') && (isRegisteredOnEventItem(r) || registeredFromCup);
 
   const isPaid =
     currentUserParticipation?.paymentStatus?.toLowerCase() === 'paid' ||
@@ -504,7 +503,7 @@ export default function EventDetailScreen() {
           setIsPollingPayment(false);
           setEvent((prev) => prev ? {
             ...prev,
-            isRegistered: true,
+            isRegistered: false,
             isPaid: false,
             currentUserParticipation: { status: 'pending', paymentStatus: 'pending' },
           } : prev);
@@ -689,15 +688,6 @@ export default function EventDetailScreen() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        if (res.status === 409) {
-          // Already registered — treat as success
-          setEvent((prev) => prev ? { ...prev, isRegistered: true, isPaid: true } : prev);
-          setCardModalVisible(false);
-          setDonePaymentPending(false);
-          setIsDoneFree(event.price === 0);
-          setCardModalDoneVisible(true);
-          return;
-        }
         throw new Error(data?.message ?? `Ошибка регистрации (${res.status})`);
       }
 
@@ -866,7 +856,6 @@ export default function EventDetailScreen() {
 
   const isOwnEvent = currentUserId != null && event.mentor?.id === currentUserId;
   const paymentPending =
-    event.isRegistered &&
     !event.isPaid &&
     event.currentUserParticipation?.paymentStatus === 'pending';
 

@@ -179,7 +179,7 @@ export default function EventsScreenWeb() {
       setEvents(items.filter((item) => {
         if (registeredIds.has(item.id)) return false;
         if (!item.datetimeStart) return true;
-        return new Date(item.datetimeStart).getTime() > now;
+        return new Date(item.datetimeStart).getTime() >= now - 15 * 60000;
       }));
       setPage(1);
       setHasMore(more);
@@ -205,7 +205,7 @@ export default function EventsScreenWeb() {
       const fresh = items.filter((item) => {
         if (registeredIds.has(item.id)) return false;
         if (!item.datetimeStart) return true;
-        return new Date(item.datetimeStart).getTime() > now;
+        return new Date(item.datetimeStart).getTime() >= now - 15 * 60000;
       });
       setEvents((prev) => {
         const seen = new Set(prev.map((e) => e.id));

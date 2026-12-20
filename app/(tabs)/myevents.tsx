@@ -260,7 +260,6 @@ export default function MyEventsScreen() {
         setEvents(allItems.filter((e) => e.type !== 'session_based'));
 
         // Convert session_based items to BookingItem so they appear in ЛИЧНЫЕ ВСТРЕЧИ
-        const sessionRole = (userRole === 'tutor' ? 'tutor' : 'student') as 'student' | 'tutor';
         for (const e of allItems.filter((it) => it.type === 'session_based')) {
           const id = String(e.id ?? '');
           if (seenIds.has(id)) continue;
@@ -282,7 +281,7 @@ export default function MyEventsScreen() {
               name: (ta.name ?? ta.fullName ?? ta.full_name ?? '') as string,
               avatarUrl,
             } : undefined,
-            _viewerRole: sessionRole,
+            _viewerRole: profile?.id && String(ta?.id ?? '') === profile.id ? 'tutor' : 'student',
           } as BookingItem);
         }
       } else {
@@ -318,7 +317,7 @@ export default function MyEventsScreen() {
             ...b,
             // /api/tutor/bookings теперь возвращает и брони, где пользователь — ученик
             // (my_role на каждой записи); без него — прежнее поведение по эндпоинту.
-            _viewerRole: (b.my_role === 'student' || b.my_role === 'tutor') ? b.my_role : viewerRole,
+            _viewerRole: (b.my_role === 'student' || b.my_role === 'tutor') ? b.my_role : profile?.id && (b.tutorId ?? b.tutor_id ?? b.tutor?.id) === profile.id ? 'tutor' : 'student',
             videoUrl: b.videoUrl ?? b.video_url ?? b.meetingUrl ?? b.meeting_url ?? undefined,
             price: typeof b.price === 'number' ? b.price
               : typeof b.cost === 'number' ? b.cost
@@ -335,7 +334,7 @@ export default function MyEventsScreen() {
 
       await addBookings(studentBookRes, 'student');
       await addBookings(tutorBookRes, 'tutor');
-      setBookings(mergedBookings);
+      setBookings(mergedBookings.filter(booking => booking.status !== 'pending' && booking.status !== 'cancelled'));
       setBookingsError(mergedBookings.length === 0 && bookingErrors.length > 0
         ? bookingErrors.join(' | ')
         : '');
@@ -609,10 +608,10 @@ export default function MyEventsScreen() {
   };
 
   const upcomingEvents = [...events]
-    .filter((e) => getEventMs(e) >= now)
+    .filter((e) => getEventMs(e) >= now - 15 * 60000)
     .sort((a, b) => getEventMs(a) - getEventMs(b));
   const pastEvents = [...events]
-    .filter((e) => getEventMs(e) < now)
+    .filter((e) => getEventMs(e) < now - 15 * 60000)
     .sort((a, b) => getEventMs(b) - getEventMs(a));
 
   const upcomingBookings = [...bookings]
@@ -639,7 +638,7 @@ export default function MyEventsScreen() {
 
   for (const e of upcomingEvents) {
     const ms = getEventMs(e);
-    if (ms > now && ms !== Infinity && (nearestMs === null || ms < nearestMs)) {
+    if (ms >= now - 15 * 60000 && ms !== Infinity && (nearestMs === null || ms < nearestMs)) {
       nearestMs = ms;
       nearestEventId = e.id;
       nearestBookingId = null;
