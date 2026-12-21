@@ -31,6 +31,11 @@ if "$publish"; then
     echo 'Не удалось получить SEO страниц. Проверьте доступность и версию бэкенда перед публикацией.' >&2
     exit 1
   fi
+  if ! curl -fsS --max-time 15 "$site/api/articles?view=cards&per_page=1" |
+    python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(data["pagination"]["per_page"] != 10 or any("content" in item for item in data["data"]))'; then
+    echo 'Сначала обновите бэкенд для постраничной загрузки журнала.' >&2
+    exit 1
+  fi
 fi
 
 work=$(mktemp -d)
@@ -62,6 +67,18 @@ if ! "$publish"; then exit 0; fi
 # Preserve previous assets for clients using older bundles. Do not swap the
 # bind-mounted directory itself. Publish the sitemap only after testing HTML.
 mkdir -p /opt/backups
+backup_bytes=$(du -sb "$root" | cut -f1)
+release_bytes=$(du -sb "$out" | cut -f1)
+reserve_bytes=$((512 * 1024 * 1024))
+backup_available=$(df -PB1 /opt/backups | awk 'NR == 2 {print $4}')
+root_available=$(df -PB1 "$root" | awk 'NR == 2 {print $4}')
+if [[ $(stat -c '%d' /opt/backups) == "$(stat -c '%d' "$root")" ]]; then
+  root_available=$((root_available - backup_bytes))
+fi
+if ((backup_available < backup_bytes + reserve_bytes || root_available < release_bytes + reserve_bytes)); then
+  echo 'Недостаточно места для резервной копии и публикации. Освободите место в /opt.' >&2
+  exit 1
+fi
 backup=$(mktemp -d /opt/backups/web-XXXXXXXX)
 echo "Резервная копия — $backup"
 cp -a "$config" "$backup/nginx.conf"
@@ -94,3 +111,10 @@ fi
 install -m 644 "$work/sitemap.xml" "$root/.sitemap.xml.new"
 mv -f "$root/.sitemap.xml.new" "$root/sitemap.xml"
 python3 scripts/verify-sitemap.py "$site/sitemap.xml" --expect-file "$work/sitemap.xml"
+
+# Keep the latest two deployment backups after a verified release.
+find /opt/backups -mindepth 1 -maxdepth 1 -type d -name 'web-????????' -printf '%T@ %p\n' |
+  sort -nr | tail -n +3 | cut -d ' ' -f2- |
+  while IFS= read -r old_backup; do
+    rm -rf -- "$old_backup"
+  done

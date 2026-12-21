@@ -35,33 +35,24 @@ const ROW_THREE_COLUMNS = [403, 75, 365, 76, 340, 191];
 const ROW_THREE_TOTAL = ROW_THREE_COLUMNS.reduce((sum, n) => sum + n, 0);
 const ROW_THREE_RIGHT_INSET = `${((ROW_THREE_COLUMNS[5] / ROW_THREE_TOTAL) * 100).toFixed(4)}%`;
 
-// Пагинация — 10 статей на страницу. Вместо подгрузки с бэкенда по мере
-// скролла (как было — "Показать ещё") теперь просто берём разом весь
-// журнал одним запросом и листаем уже загруженный список постранично на
-// клиенте — проще и не завязано на то, как бэкендная страница (per_page)
-// соотносится со "строками" вёрстки (пара/тройка/пара).
-const ARTICLES_FETCH_LIMIT = 200;
 const ARTICLES_PER_PAGE = 10;
-// На десктопе цикл строк — pairA(2) + triple(3) + pairB(2) + triple(3) = 10
-// статей ровно за 4 строки (см. cycle в rows ниже), поэтому "10 статей на
-// страницу" на десктопе — это "4 строки на страницу": НОК цикла и размера
-// страницы совпадает, так что каждая страница — ровно один полный цикл, без
-// обрезков по середине.
-const ROWS_PER_PAGE = 4;
 
 export default function JournalScreenWeb() {
   const router = useRouter();
   const contentRef = useRef<View>(null);
   const isMobile = useIsMobileWeb();
   // ?tag=... — переход по клику на хэштег (см. TagList/onTagPress на
-  // странице статьи) — список статей с этим тегом, см. filtered ниже.
+  // странице статьи) — список статей с этим тегом, см. articles ниже.
   const { tag: tagParam } = useLocalSearchParams<{ tag?: string }>();
   const activeTag = typeof tagParam === 'string' ? tagParam : Array.isArray(tagParam) ? tagParam[0] : null;
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const [selection, setSelection] = useState({ tag: activeTag, page: 1 });
+  const page = selection.tag === activeTag ? selection.page : 1;
+  const [total, setTotal] = useState(0);
+  const [retry, setRetry] = useState(0);
 
   // Авторизованного наставника "Написать текст" ведёт сразу в попап
   // создания статьи на его личной странице, а не на анкету регистрации
@@ -79,37 +70,43 @@ export default function JournalScreenWeb() {
   // на /explore (createEventHovered/becomeTutorHovered там).
   const [writeTextHovered, setWriteTextHovered] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setError('');
-      const { items } = await getArticles({ page: 1, perPage: ARTICLES_FETCH_LIMIT });
+  useFocusEffect(useCallback(() => {
+    const request = new AbortController();
+    setLoading(true);
+    setError('');
+    void getArticles({
+      page, perPage: ARTICLES_PER_PAGE, cards: true,
+      category: activeTag ? undefined : category ?? undefined,
+      tag: activeTag ?? undefined,
+      signal: request.signal,
+    }).then(({ items, total }) => {
+      if (request.signal.aborted) return;
+      const lastPage = Math.max(1, Math.ceil(total / ARTICLES_PER_PAGE));
+      if (page > lastPage) {
+        setSelection({ tag: activeTag, page: lastPage });
+        return;
+      }
       setArticles(items);
-    } catch (e: any) {
-      setError(e?.message ?? 'Не удалось загрузить журнал');
-      setArticles([]);
-    } finally {
+      setTotal(total);
       setLoading(false);
-    }
-  }, []);
+    }).catch((error: unknown) => {
+      if (request.signal.aborted) return;
+      setError(error instanceof Error ? error.message : 'Не удалось загрузить журнал');
+      setLoading(false);
+    });
+    return () => request.abort();
+  }, [page, activeTag, category, retry]));
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
-  // При переходе по хэштегу рубрики скрыты (см. filtersRow ниже) — сбрасываем
-  // ранее выбранную рубрику, иначе она молча продолжит фильтровать список,
-  // а сбросить её способа не будет видно (пилюли не отрисованы).
-  useEffect(() => { setPage(1); setCategory(null); }, [activeTag]);
-
-  const filtered = articles
-    .filter((a) => !category || a.category === category)
-    .filter((a) => !activeTag || a.tags.includes(activeTag));
+  useEffect(() => { if (activeTag) setCategory(null); }, [activeTag]);
 
   function selectCategory(next: string | null) {
     setCategory(next);
-    setPage(1);
+    setSelection({ tag: activeTag, page: 1 });
   }
 
   function clearTagFilter() {
+    setSelection({ tag: null, page: 1 });
     router.replace('/journal' as any);
-    setPage(1);
   }
 
   // variant: 'A' — первая пара цикла (pairA), 'B' — третья строка цикла
@@ -176,10 +173,10 @@ export default function JournalScreenWeb() {
     const cycle: ('pairA' | 'triple' | 'pairB')[] = ['pairA', 'triple', 'pairB', 'triple'];
     let i = 0;
     let cycleIdx = 0;
-    while (i < filtered.length) {
+    while (i < articles.length) {
       const type = cycle[cycleIdx % cycle.length];
       const count = type === 'triple' ? 3 : 2;
-      const items = filtered.slice(i, i + count);
+      const items = articles.slice(i, i + count);
       if (items.length === 0) break;
       rows.push({ type, items });
       i += items.length;
@@ -187,23 +184,16 @@ export default function JournalScreenWeb() {
     }
   }
 
-  // Пагинация — 10 статей на страницу. На десктопе страница — ROWS_PER_PAGE
-  // (4) строк сетки, что при цикле pairA+triple+pairB+triple ровно и даёт 10
-  // статей; на мобильном (1 карточка = 1 статья) — напрямую ARTICLES_PER_PAGE.
-  const totalUnits = isMobile ? filtered.length : rows.length;
-  const unitsPerPage = isMobile ? ARTICLES_PER_PAGE : ROWS_PER_PAGE;
-  const totalPages = Math.max(1, Math.ceil(totalUnits / unitsPerPage));
-  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const rowOffset = (page - 1) * unitsPerPage;
-  const pageRows = isMobile ? [] : rows.slice(rowOffset, rowOffset + unitsPerPage);
-  const pageMobileItems = isMobile ? filtered.slice(rowOffset, rowOffset + unitsPerPage) : [];
+  const totalPages = Math.max(1, Math.ceil(total / ARTICLES_PER_PAGE));
+  const pageRows = rows;
+  const pageMobileItems = articles;
 
   // Переключение страницы должно возвращать наверх списка (scrollArea в
   // SiteShell), иначе после клика пользователь остаётся внизу — там, где
   // была прежняя страница.
   const goToPage = (n: number) => {
     if (n === page) scrollSiteContentToTop(contentRef.current as unknown as HTMLElement | null);
-    else setPage(n);
+    else setSelection({ tag: activeTag, page: n });
   };
   useLayoutEffect(() => {
     scrollSiteContentToTop(contentRef.current as unknown as HTMLElement | null);
@@ -277,11 +267,11 @@ export default function JournalScreenWeb() {
         ) : error ? (
           <View style={styles.centered}>
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable style={styles.retryButton} onPress={() => { setLoading(true); load(); }}>
+            <Pressable style={styles.retryButton} onPress={() => setRetry((value) => value + 1)}>
               <Text style={styles.retryButtonText}>Повторить</Text>
             </Pressable>
           </View>
-        ) : filtered.length === 0 ? (
+        ) : articles.length === 0 ? (
           <View style={styles.centered}><Text style={styles.emptyText}>Материалов пока нет</Text></View>
         ) : isMobile ? (
           <View style={styles.mobileList}>

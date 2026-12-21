@@ -182,15 +182,21 @@ function normalizeArticle(raw: Record<string, unknown>): Article {
   };
 }
 
-export async function getArticles(params?: { page?: number; perPage?: number; category?: string; authorId?: string }): Promise<ArticlesPage> {
+export async function getArticles(params?: { page?: number; perPage?: number; category?: string; authorId?: string; cards?: boolean; tag?: string; signal?: AbortSignal }): Promise<ArticlesPage> {
   const search = new URLSearchParams();
   search.set('page', String(params?.page ?? 1));
   search.set('per_page', String(params?.perPage ?? 20));
   if (params?.category) search.set('category', params.category);
   if (params?.authorId) search.set('author_id', params.authorId);
 
+  if (params?.cards) search.set('view', 'cards');
+  if (params?.tag) search.set('tag', params.tag);
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const cancel = () => controller.abort();
+  if (params?.signal?.aborted) cancel();
+  params?.signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, 15000);
   const data = await (async () => {
     try {
       const res = await fetch(`${endpoints.articles}?${search.toString()}`, { signal: controller.signal });
@@ -201,6 +207,7 @@ export async function getArticles(params?: { page?: number; perPage?: number; ca
       throw error;
     } finally {
       clearTimeout(timer);
+      params?.signal?.removeEventListener('abort', cancel);
     }
   })();
   const rawItems = Array.isArray(data?.data) ? data.data : [];
