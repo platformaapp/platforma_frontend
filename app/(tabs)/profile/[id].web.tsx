@@ -849,7 +849,7 @@ export default function ProfileScreenWeb() {
       const saved = await updateTutorProfile({
         fullName, bio, shortBio, telegram, socialUrl: socialUrl.trim(),
         avatarUrl: avatarChanged ? avatarUrl : undefined,
-        hourlyRate: hourlyRate ? Number(hourlyRate) : undefined,
+        hourlyRate: hourlyRate ? Number(hourlyRate.replace(',', '.')) : undefined,
         specialization: specialization?.trim() ?? '',
       });
       setFullName(saved.fullName ?? saved.full_name ?? fullName);
@@ -1318,7 +1318,7 @@ export default function ProfileScreenWeb() {
               <FieldWithPlus label="Описание" value={shortBio} onChangeText={setShortBio} />
               <FieldWithPlus label="Почта" value={email} editable={false} />
               <FieldWithPlus label="Телеграм *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" placeholder="Телеграм без @" />
-              <FieldWithPlus label="Доп. информация" value={bio} onChangeText={setBio} multiline />
+              <FieldWithPlus label="Основной текст" value={bio} onChangeText={setBio} multiline />
               <FieldWithPlus label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
               {commissionRate != null && Number(hourlyRate.replace(',', '.')) > 0 ? (
                 <Text style={styles.hint}>{commissionEstimate(Number(hourlyRate.replace(',', '.')), commissionRate)}</Text>

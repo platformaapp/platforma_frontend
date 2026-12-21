@@ -42,6 +42,7 @@ export default function EditProfileScreen() {
   const [role, setRole] = useState<'student' | 'tutor' | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
+  const [specialization, setSpecialization] = useState('');
   const [shortBio, setShortBio] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -95,6 +96,7 @@ export default function EditProfileScreen() {
             const rate = (p as Record<string, unknown>).hourlyRate ?? (p as Record<string, unknown>).hourly_rate ?? (p as Record<string, unknown>).pricePerHour;
             if (typeof rate === 'number' && rate > 0) setHourlyRate(String(rate));
             setSocialUrl(p.socialUrl ?? '');
+            setSpecialization(p.specialization ?? '');
             const gm = pick(p, 'groupMeetings', 'group_meetings');
             if (gm) setGroupMeetings(gm);
           }
@@ -189,12 +191,13 @@ export default function EditProfileScreen() {
     setSaving(true);
     try {
       if (role === 'tutor') {
-        const bio = about.trim() || shortBio.trim();
+        const bio = about.trim();
         const payload: Record<string, string | number | undefined> = {};
         if (fullName.trim()) payload.fullName = fullName.trim();
         if (email.trim()) payload.email = email.trim();
         if (phone.trim()) payload.phone = phone.trim();
-        if (bio) payload.bio = bio;
+        payload.bio = bio;
+        payload.specialization = specialization.trim();
         if (shortBio.trim()) payload.shortBio = shortBio.trim();
         if (telegram.trim()) payload.telegram = telegram.trim().replace(/^@/, '');
         // Upload new local image; skip server URLs (would fail validation)
@@ -369,7 +372,9 @@ export default function EditProfileScreen() {
                 autoCapitalize="none"
               />
 
-              <Text style={styles.label}>О себе</Text>
+              <Text style={styles.label}>Специализация</Text>
+              <TextInput value={specialization} onChangeText={setSpecialization} style={styles.input} maxLength={1000} />
+              <Text style={styles.label}>Основной текст</Text>
               <View style={styles.inputWithCounter}>
                 <TextInput
                   value={about}

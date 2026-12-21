@@ -163,12 +163,13 @@ export default function MentorsScreenWeb() {
   // Фильтр/смена раскладки могли сделать текущую страницу несуществующей.
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
   const pageTutors = filteredTutors.slice((page - 1) * pageSize, page * pageSize);
-  const isApplicationPending = access?.application?.status === 'pending';
-  const canApply = access?.role === null || (access?.role === 'student' && !!access.application && !isApplicationPending);
+  const needsProfile = access?.application?.needsProfile === true;
+  const isApplicationPending = access?.application?.status === 'pending' && !needsProfile;
+  const canApply = needsProfile || access?.role === null || (access?.role === 'student' && !isApplicationPending);
   const showApplication = isApplicationPending || canApply;
 
   function apply() {
-    router.push((access?.role === 'student' ? '/register-tutor-step2?existing=1' : '/register-tutor') as any);
+    router.push((access?.role ? '/register-tutor-step2?existing=1' : '/register-tutor') as any);
   }
 
   function selectCategory(next: string | null) {
@@ -275,7 +276,7 @@ export default function MentorsScreenWeb() {
           </>
         )}
 
-        {isMobile && !activeTag && showApplication ? (
+        {isMobile && showApplication ? (
           <Pressable style={[styles.becomeTutorButton, isApplicationPending && styles.applicationPending]} disabled={isApplicationPending} onPress={apply}>
             <Text style={styles.becomeTutorButtonText}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
           </Pressable>

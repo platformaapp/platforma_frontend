@@ -1,8 +1,9 @@
+import { getUserProfile } from '@/lib/auth';
+import { submitTutorApplication } from '@/lib/api/tutor-application';
 import { uploadEventImage } from '@/lib/api/events';
-import { updateTutorProfile } from '@/lib/api/tutor';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -20,6 +21,17 @@ export default function RegisterTutorStep2Screen() {
   const [specialization, setSpecialization] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
+  const [phone, setPhone] = useState('');
+  const [telegram, setTelegram] = useState('');
+  useEffect(() => {
+    let active = true;
+    void getUserProfile().then(profile => {
+      if (!active) return;
+      if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
+      if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [socialUrl, setSocialUrl] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -52,7 +64,12 @@ export default function RegisterTutorStep2Screen() {
 
   async function onSubmit() {
     if (!avatarUri) { Alert.alert('Фото обязательно', 'Загрузите фотографию'); return; }
+    const phoneMatch = phone.replace(/\D/g, '').match(/^(?:[78])?(\d{10})$/);
+    const telegramHandle = telegram.trim().replace(/^@/, '');
     const missing = [
+      !phoneMatch && 'телефон',
+      !/^[a-zA-Z0-9_]{1,100}$/.test(telegramHandle) && 'имя пользователя Telegram',
+      !socialUrl.trim() && 'ссылку на соцсеть',
       !shortBio.trim() && 'короткое био',
       !specialization?.trim() && 'специализацию',
       !about.trim() && 'рассказ о себе',
@@ -63,10 +80,11 @@ export default function RegisterTutorStep2Screen() {
       Alert.alert('Заполните поля', missing.join(', '));
       return;
     }
+    if (!phoneMatch) return;
     setIsSubmitting(true);
     try {
       const avatarUrl = await uploadEventImage(avatarUri);
-      await updateTutorProfile({ avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
+      await submitTutorApplication({ phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim(), groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
       router.replace('/tutor-application-sent');
     } catch (e: any) {
       Alert.alert('Ошибка', e?.message ?? 'Неизвестная ошибка');
@@ -165,7 +183,11 @@ export default function RegisterTutorStep2Screen() {
             ) : null}
           </View>
 
-          <Text>Соцсети</Text>
+          <Text>Телефон *</Text>
+          <TextInput style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <Text>Telegram *</Text>
+          <TextInput style={styles.input} value={telegram} onChangeText={setTelegram} autoCapitalize="none" />
+          <Text>Соцсети *</Text>
           <TextInput style={styles.input} value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" autoCapitalize="none" maxLength={500} />
           <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
 

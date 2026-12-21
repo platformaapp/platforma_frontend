@@ -3,7 +3,7 @@ import { API_BASE } from '@/constants/env';
 import { getAuthRole, getAuthToken } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
 
-export type TutorApplicationStatus = { status: 'pending' | 'approved' | 'rejected' | null; reason?: string };
+export type TutorApplicationStatus = { status: 'pending' | 'approved' | 'rejected' | null; reason?: string; needsProfile?: boolean };
 
 export async function getTutorApplication(): Promise<TutorApplicationStatus> {
   const response = await authedFetch(`${API_BASE}/api/tutor/application`);
@@ -26,6 +26,7 @@ export async function getCabinetAccess() {
 
 export async function submitTutorApplication(fields: {
   socialUrl?: string;
+  phone?: string; telegram?: string;
   shortBio: string; bio: string; specialization: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;
 }): Promise<TutorApplicationStatus> {
   const response = await authedFetch(`${API_BASE}/api/tutor/application`, {

@@ -556,12 +556,12 @@ export default function TutorCardScreenWeb() {
   const roleStyle = [styles.role, isMobile && styles.roleMobile];
   const socialLink = /^https?:\/\//i.test(socialUrl) ? (
     <Pressable {...({ href: socialUrl, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as any)}>
-      <Text style={roleStyle}>Соцсети</Text>
+      <Text style={styles.actionLink}>Соцсети</Text>
     </Pressable>
   ) : null;
   const roleLine = displayRole || tags.length > 0 ? (
     <View style={[styles.roleRow, !isMobile && styles.roleRowDesktop]}>
-      {displayRole ? <Text style={roleStyle}>{displayRole}</Text> : null}
+      {displayRole ? <Text style={[roleStyle, styles.roleDescription]}>{displayRole}</Text> : null}
       {tags.length > 0 ? <View style={styles.roleTags}>
         <TagList tags={tags} textStyle={roleStyle} onTagPress={(t) => router.push(`/explore?tag=${encodeURIComponent(t)}` as any)} />
       </View> : null}
@@ -623,7 +623,6 @@ export default function TutorCardScreenWeb() {
                 </View>
               ) : null}
 
-              <View style={styles.actionsRow}>{actions}</View>
               {instagramUrl ? (
                 <Text style={styles.instagramDisclaimer}>
                   Социальная сеть Instagram, деятельность которой запрещена на территории РФ.
@@ -632,8 +631,9 @@ export default function TutorCardScreenWeb() {
             </View>
             <View style={styles.avatarWithSocial}>
               <View style={styles.avatarLargeBox}><Image source={imageSource} style={styles.avatarLarge} resizeMode="cover" /></View>
-              {socialLink}
             </View>
+            <View style={styles.actionsRow}>{actions}</View>
+            <View style={styles.socialAction}>{socialLink}</View>
           </View>
         )}
 
@@ -685,9 +685,11 @@ const styles = StyleSheet.create({
   // Тот же размер заголовка, что в журнале (titleMobile: 30/30) — раньше
   // было 25/28, имя наставника смотрелось заметно мельче заголовка статьи.
   nameMobile: { fontSize: 30, lineHeight: 30 },
-  roleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 6 },
+  roleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16 },
   roleRowDesktop: { marginTop: 8 },
-  roleTags: { marginLeft: 'auto', maxWidth: '100%' },
+  roleDescription: { flexShrink: 1, minWidth: 0 },
+  roleTags: { marginLeft: 'auto', maxWidth: '50%' },
+  socialAction: { alignItems: 'flex-end', justifyContent: 'flex-end' },
   // Короткое био (shortBio) — серым (см. displayRole/styles.role: несмотря
   // на название, сюда попадает именно shortBio, не роль/должность).
   role: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
@@ -713,7 +715,7 @@ const styles = StyleSheet.create({
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginTop: 'auto', paddingTop: 12, width: '100%',
     justifyContent: 'space-between' },
   actionLink: { fontFamily: 'Gramatika-Regular', fontWeight: 'normal', fontSize: 18, color: '#E02D2D', lineHeight: 18 },
-  actionsRowContainer: { position: 'relative', height: '100%' },
+  actionsRowContainer: { position: 'relative' },
 
   // Мобильные экшн-кнопки — два чипа в ряд, а не колонка на всю ширину.
   actionsRowMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 0 },

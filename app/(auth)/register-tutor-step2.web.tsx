@@ -1,15 +1,15 @@
+import { getUserProfile } from '@/lib/auth';
 import { submitTutorApplication } from '@/lib/api/tutor-application';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Circle, Path, Svg } from 'react-native-svg';
 
 import { PlusField } from '@/components/web/plus-field';
 import { SiteShell } from '@/components/web/site-shell';
 import { uploadEventImage } from '@/lib/api/events';
-import { updateTutorProfile } from '@/lib/api/tutor';
 import { openInNewTab } from '@/lib/open-in-new-tab';
 
 const SHORT_BIO_LIMIT = 70;
@@ -22,6 +22,17 @@ export default function RegisterTutorStep2ScreenWeb() {
   const [shortBio, setShortBio] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
+  const [phone, setPhone] = useState('');
+  const [telegram, setTelegram] = useState('');
+  useEffect(() => {
+    let active = true;
+    void getUserProfile().then(profile => {
+      if (!active) return;
+      if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
+      if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [socialUrl, setSocialUrl] = useState('');
   const [groupMeetings, setGroupMeetings] = useState('');
   const [specialization, setSpecialization] = useState<string | null>(null);
@@ -44,7 +55,12 @@ export default function RegisterTutorStep2ScreenWeb() {
   async function onSubmit() {
     setError(null);
     if (!avatarUri) { setError('Загрузите фотографию — это обязательное поле'); return; }
+    const phoneMatch = phone.replace(/\D/g, '').match(/^(?:[78])?(\d{10})$/);
+    const telegramHandle = telegram.trim().replace(/^@/, '');
     const missing = [
+      !phoneMatch && 'телефон',
+      !/^[a-zA-Z0-9_]{1,100}$/.test(telegramHandle) && 'имя пользователя Telegram',
+      !socialUrl.trim() && 'ссылку на соцсеть',
       !shortBio.trim() && 'короткое био',
       !specialization?.trim() && 'специализацию',
       !about.trim() && 'рассказ о себе',
@@ -55,27 +71,17 @@ export default function RegisterTutorStep2ScreenWeb() {
       setError(`Заполните: ${missing.join(', ')}.`);
       return;
     }
+    if (!phoneMatch) return;
     setIsSubmitting(true);
     try {
       let avatarUrl: string | undefined;
       if (avatarUri) avatarUrl = await uploadEventImage(avatarUri);
 
-      const details = {
-        shortBio: shortBio.trim() || undefined,
-        bio: about.trim() || undefined,
-        hourlyRate: rateValue,
-        socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim() || undefined,
-        specialization: specialization?.trim(),
-        avatarUrl,
-      };
-      if (existing === '1') {
-        await submitTutorApplication({
-          ...details, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
-          specialization: specialization!.trim(), socialUrl: socialUrl.trim() || undefined, groupMeetings: groupMeetings.trim(),
-        });
-      } else {
-        await updateTutorProfile(details);
-      }
+      await submitTutorApplication({
+        phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
+        specialization: specialization!.trim(), socialUrl: socialUrl.trim(),
+        groupMeetings: groupMeetings.trim(), hourlyRate: rateValue,
+      });
 
       router.replace(withAuthRedirect('/tutor-application-sent', returnTo) as any);
     } catch (e: any) {
@@ -116,7 +122,9 @@ export default function RegisterTutorStep2ScreenWeb() {
             <PlusField label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
             {rateValue > 0 ? <Text style={styles.hint}>Ваша ставка комиссии будет видна в кабинете наставника.</Text> : null}
 
-            <PlusField label="Соцсети" value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" maxLength={500} />
+            <PlusField label="Телефон *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            <PlusField label="Telegram *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" />
+            <PlusField label="Соцсети *" value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" maxLength={500} />
             <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
             <PlusField label="Собираете ли вы групповые встречи? Как часто?" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
 

@@ -256,7 +256,6 @@ export default function EventsScreenWeb() {
         {...({ href: eventPath(item) } as any)}
       >
         <View style={innerStyle}>
-          {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
           {item.coverUrl ? (
             <Image source={{ uri: item.coverUrl }} accessibilityLabel={item.coverAlt || item.title} style={[styles.featuredImage, isSecond && variant === 'A' ? styles.featuredImageTwo : { aspectRatio: FEATURED_ASPECT[index] }]} resizeMode="cover" />
           ) : (
@@ -266,6 +265,7 @@ export default function EventsScreenWeb() {
             {item.mentor?.name ? <Text style={styles.cardAuthor} numberOfLines={1}>{item.mentor.name}</Text> : null}
           </View>
           <Text style={[styles.cardTitleText, titleStyle]}>{preventOrphanLastWord(item.title)}</Text>
+          {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
         </View>
       </Pressable>
     );
@@ -274,7 +274,6 @@ export default function EventsScreenWeb() {
   function renderRowCard(item: EventFeedItem, posInRow: 0 | 1 | 2) {
     return (
       <Pressable key={item.id} style={{ gridColumn: ROW_GRID_COLUMNS[posInRow] } as any} {...({ href: eventPath(item) } as any)}>
-        {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
         {item.coverUrl ? (
           <Image source={{ uri: item.coverUrl }} accessibilityLabel={item.coverAlt || item.title} style={[styles.rowImage, { aspectRatio: ROW_ASPECTS[posInRow] }]} resizeMode="cover" />
         ) : (
@@ -284,6 +283,7 @@ export default function EventsScreenWeb() {
           {item.mentor?.name ? <Text style={styles.cardAuthor} numberOfLines={1}>{item.mentor.name}</Text> : null}
         </View>
         <Text style={[styles.cardTitleText, styles.rowTitle]}>{preventOrphanLastWord(item.title)}</Text>
+        {item.datetimeStart ? <Text style={styles.cardDate}>{formatEventDate(item.datetimeStart)}</Text> : null}
       </Pressable>
     );
   }
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   cardTitleText: { fontSize: 25, lineHeight: 25, fontFamily: 'Gramatika-Regular', color: '#010101' },
   // Серым (#687076) — по просьбе пользователя: раньше дата в карточках
   // была чёрной, выделялась на фоне остальных приглушённых подписей сайта.
-  cardDate: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076', lineHeight: 18, textAlign: 'left', marginBottom: 12  },
+  cardDate: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076', lineHeight: 18, textAlign: 'right', marginTop: 27  },
   // Полный повторяющийся цикл строк (см. rows/cycle выше): пара A — CSS grid
   // 649fr:84fr:716fr, пара B — 481fr:165fr:611fr:193fr (у обеих — пустая
   // колонка-спейсер после первой карточки, и у второй карточки картинка+текст

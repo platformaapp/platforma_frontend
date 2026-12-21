@@ -68,8 +68,9 @@ export default function MentorsScreen() {
     );
   }
 
-  const isApplicationPending = access?.application?.status === 'pending';
-  const canApply = access?.role === null || (access?.role === 'student' && !!access.application && !isApplicationPending);
+  const needsProfile = access?.application?.needsProfile === true;
+  const isApplicationPending = access?.application?.status === 'pending' && !needsProfile;
+  const canApply = needsProfile || access?.role === null || (access?.role === 'student' && !isApplicationPending);
 
   return (
     <ScrollView
@@ -79,7 +80,7 @@ export default function MentorsScreen() {
     >
       <Text style={[styles.title, { paddingTop: insets.top + 16 }]}>НАСТАВНИКИ</Text>
       {isApplicationPending ? <Text style={styles.availability}>Заявка на рассмотрении</Text> : canApply ? (
-        <Pressable style={styles.applyButton} onPress={() => router.push((access?.role === 'student' ? '/profile?open=tutor' : '/register-tutor') as any)}>
+        <Pressable style={styles.applyButton} onPress={() => router.push((access?.role ? '/register-tutor-step2?existing=1' : '/register-tutor') as any)}>
           <Text style={styles.contactButtonSecondaryText}>Стать наставником</Text>
         </Pressable>
       ) : null}

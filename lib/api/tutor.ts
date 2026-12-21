@@ -53,6 +53,7 @@ export interface TutorProfile {
 }
 
 export interface TutorProfileUpdate {
+  specialization?: string;
   socialUrl?: string;
   fullName?: string;
   full_name?: string;
@@ -69,7 +70,6 @@ export interface TutorProfileUpdate {
   pricePerHour?: number;
   groupMeetings?: string;
   group_meetings?: string;
-  specialization?: string;
 }
 
 /** free (или available) | booked | cancelled */
