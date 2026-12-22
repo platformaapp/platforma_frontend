@@ -129,6 +129,8 @@ export default function AdminSiteSettingsScreen() {
   const [topics, setTopics] = useState<string[]>([]);
   const [newTopic, setNewTopic] = useState('');
   const aboutSelection = React.useRef({ start: 0, end: 0 });
+  const [aboutLink, setAboutLink] = useState('');
+  const [aboutLinkError, setAboutLinkError] = useState('');
   const [aboutUs, setAboutUs] = useState<AboutUsSetting>({});
 
   useEffect(() => {
@@ -456,7 +458,40 @@ export default function AdminSiteSettingsScreen() {
               }}>
               <Text style={{ fontWeight: 'bold' }}>Жирный</Text>
             </Pressable>
-            <Text>Выделите фразу и нажмите «Жирный» или оберните её в **две звёздочки**.</Text>
+            <Text>Выделите фразу, чтобы сделать её жирной или добавить ссылку.</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="https://"
+              accessibilityLabel="Адрес ссылки для выделенного текста"
+              autoCapitalize="none"
+              keyboardType="url"
+              value={aboutLink}
+              onChangeText={(value) => { setAboutLink(value); setAboutLinkError(''); }}
+            />
+            <Pressable accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: 10 }}
+              onPress={() => {
+                const { start, end } = aboutSelection.current;
+                const text = aboutUs.text ?? '';
+                const label = text.slice(start, end);
+                if (!label.trim() || /[\]\r\n]/.test(label)) {
+                  setAboutLinkError('Выделите фразу в тексте «О нас».');
+                  return;
+                }
+                const value = aboutLink.trim();
+                try {
+                  const parsed = new URL(value);
+                  if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || /[\s()]/.test(value)) throw new Error();
+                } catch {
+                  setAboutLinkError('Введите полный адрес, начинающийся с https:// или http://.');
+                  return;
+                }
+                setAboutUs(a => ({ ...a, text: text.slice(0, start) + `[${label}](${value})` + text.slice(end) }));
+                setAboutLink('');
+                setAboutLinkError('');
+              }}>
+              <Text>Добавить ссылку</Text>
+            </Pressable>
+            {aboutLinkError ? <Text style={styles.errorText}>{aboutLinkError}</Text> : null}
             <TextInput
               style={[styles.input, styles.inputMultiline, { marginTop: 8 }]}
               placeholder="Текст"

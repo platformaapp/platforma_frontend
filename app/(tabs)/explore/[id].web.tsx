@@ -507,7 +507,7 @@ export default function TutorCardScreenWeb() {
       ) : null}
       {instagramUrl ? (
         <Pressable style={isMobile && styles.chipHalf} onPress={() => Linking.openURL(instagramUrl)}>
-          <Text style={isMobile ? styles.chipHalfText : styles.actionLink}>Instagram</Text>
+          <Text style={isMobile ? styles.chipHalfText : styles.actionLink}>* Instagram</Text>
         </Pressable>
       ) : null}
     </>
@@ -556,13 +556,13 @@ export default function TutorCardScreenWeb() {
   const roleStyle = [styles.role, isMobile && styles.roleMobile];
   const socialLink = /^https?:\/\//i.test(socialUrl) ? (
     <Pressable {...({ href: socialUrl, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as any)}>
-      <Text style={styles.actionLink}>Соцсети</Text>
+      <Text style={styles.actionLink}>* Соцсети</Text>
     </Pressable>
   ) : null;
   const roleLine = displayRole || tags.length > 0 ? (
-    <View style={[styles.roleRow, !isMobile && styles.roleRowDesktop]}>
+    <View style={[styles.roleRow, isMobile ? styles.roleRowMobile : styles.roleRowDesktop]}>
       {displayRole ? <Text style={[roleStyle, styles.roleDescription]}>{displayRole}</Text> : null}
-      {tags.length > 0 ? <View style={styles.roleTags}>
+      {tags.length > 0 ? <View style={[styles.roleTags, isMobile && styles.roleTagsMobile]}>
         <TagList tags={tags} textStyle={roleStyle} onTagPress={(t) => router.push(`/explore?tag=${encodeURIComponent(t)}` as any)} />
       </View> : null}
     </View>
@@ -687,26 +687,15 @@ const styles = StyleSheet.create({
   nameMobile: { fontSize: 30, lineHeight: 30 },
   roleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16 },
   roleRowDesktop: { marginTop: 8 },
+  roleRowMobile: { flexDirection: 'column', gap: 8 },
   roleDescription: { flexShrink: 1, minWidth: 0 },
   roleTags: { marginLeft: 'auto', maxWidth: '50%' },
+  roleTagsMobile: { marginLeft: 0, maxWidth: '100%' },
   socialAction: { alignItems: 'flex-end', justifyContent: 'flex-end' },
-  // Короткое био (shortBio) — серым (см. displayRole/styles.role: несмотря
-  // на название, сюда попадает именно shortBio, не роль/должность).
-  role: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
-  // Единый размер для всех серых подписей-метаданных на мобильном сайте
-  // (роль наставника, дата события, категория статьи) — по просьбе
-  // пользователя: font-size:10/line-height:10 везде, где раньше были
-  // разные значения (14/18, 8/—, 13/—).
-  roleMobile: { fontSize: 10, lineHeight: 10 },
-  // lineHeight:26 — тот же межстрочный интервал, что у текста статьи в
-  // журнале (body: lineHeight:26) — раньше на десктопе оставался 18
-  // (только мобильный уже был пофикшен отдельным bioMobile, см. ниже).
-  bio: { fontSize: 18, lineHeight: 26, fontFamily: 'Gramatika-Regular', color: '#010101', marginVertical: 16 },
-  // На мобильном — тот же межстрочный интервал, что у текста статьи в
-  // журнале (body: lineHeight:26) — 18 читался слишком плотно. marginTop:0/
-  // marginBottom:24 — заменяют десктопный marginVertical:16 тем же
-  // журнальным интервалом между блоками, что и везде на этой странице.
-  bioMobile: { lineHeight: 26, marginTop: 0, marginBottom: 24 },
+  role: { fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#687076' },
+  roleMobile: { fontSize: 12, lineHeight: 16 },
+  bio: { fontSize: 18, lineHeight: 26, fontFamily: 'Gramatika-Regular', color: '#010101', marginTop: 24, marginBottom: 16 },
+  bioMobile: { marginTop: 8, marginBottom: 24 },
   // Стоимость — на отдельной строке под подписью (не в один ряд).
   priceRow: { flexDirection: 'column', gap: 2, marginBottom: 24, marginTop: 24 },
   priceLabel: { fontSize: 18, fontFamily: 'Gramatika-Regular', color: '#000000', lineHeight: 18 },

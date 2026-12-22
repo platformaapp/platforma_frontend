@@ -69,6 +69,7 @@ async function applyNewAccessToken(res: Response): Promise<void> {
 export async function authedFetch(
   url: string,
   init: RequestInit = {},
+  { redirectOnUnauthorized = true } = {},
 ): Promise<Response> {
   const token = await getAuthToken();
   const withAuth = (t: string): RequestInit => ({
@@ -87,6 +88,7 @@ export async function authedFetch(
 
   const newToken = await tryRefresh();
   if (!newToken) {
+    if (!redirectOnUnauthorized) return res;
     // Concurrent 401s must not replace the original destination with /login.
     if (typeof window !== 'undefined' && /\/login\/?$/.test(window.location?.pathname || '')) return res;
     const returnTo = typeof window !== 'undefined' && window.location?.pathname

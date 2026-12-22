@@ -6,7 +6,7 @@ import { authedFetch } from '@/lib/authed-fetch';
 export type TutorApplicationStatus = { status: 'pending' | 'approved' | 'rejected' | null; reason?: string; needsProfile?: boolean };
 
 export async function getTutorApplication(): Promise<TutorApplicationStatus> {
-  const response = await authedFetch(`${API_BASE}/api/tutor/application`);
+  const response = await authedFetch(`${API_BASE}/api/tutor/application`, {}, { redirectOnUnauthorized: false });
   if (!response.ok) throw new Error('Не удалось проверить статус заявки');
   return response.json();
 }

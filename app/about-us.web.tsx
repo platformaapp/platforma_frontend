@@ -6,7 +6,6 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { SiteFooter } from '@/components/web/site-footer';
 import { SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
 import { useSiteSettings } from '@/hooks/use-site-settings';
-import { fixHangingPrepositions } from '@/lib/typography';
 
 // Дефолтные заголовок/текст/фото — показываются, пока админ не задал свои
 // (см. AboutUsSetting/admin/site-settings.tsx, секция "О нас").
@@ -46,7 +45,7 @@ export default function AboutUsScreenWeb() {
   const { aboutUs } = useSiteSettings();
 
   const heading = aboutUs.heading || DEFAULT_HEADING;
-  const text = fixHangingPrepositions(aboutUs.text || DEFAULT_TEXT);
+  const text = aboutUs.text || DEFAULT_TEXT;
   // Let the browser derive height from the original file, for both the
   // default asset and images uploaded in the admin panel.
   const photo = (

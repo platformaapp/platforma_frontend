@@ -537,7 +537,8 @@ export async function getPublicTutorList(): Promise<PublicTutor[]> {
     throw new Error(msg);
   }
 
-  const raw = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
+  const wrapper = payload as { data?: unknown; items?: unknown } | null;
+  const raw = Array.isArray(payload) ? payload : wrapper?.data ?? wrapper?.items;
   const list = Array.isArray(raw) ? raw : [];
   return (list as Record<string, any>[])
     .map((u) => ({

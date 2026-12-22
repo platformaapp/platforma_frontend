@@ -25,7 +25,7 @@ import Svg, { Path } from 'react-native-svg';
 import { API_BASE, endpoints } from '@/constants/env';
 import { bookTutorSlot, checkSlotPayment } from '@/lib/api/tutor';
 import { mentorPath, publicId } from '@/lib/public-paths';
-import { getPublicTutorList, getPublicTutors, getStudentTutorSlots } from '@/lib/api/tutor';
+import { getPublicTutorList, getStudentTutorSlots } from '@/lib/api/tutor';
 import { getAuthRole, getAuthToken, getUserProfile } from '@/lib/auth';
 import { moscowSlotDateTimeMs } from '@/lib/slots-utils';
 
@@ -89,6 +89,7 @@ export default function TutorCardScreen() {
   const [displayBio, setDisplayBio] = useState('');   // long bio for body text
   const [displayRole, setDisplayRole] = useState(''); // shortBio for role label
   const [socialUrl, setSocialUrl] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [displayPrice, setDisplayPrice] = useState(''); // hourlyRate
   const [avatarUrl, setAvatarUrl] = useState('');
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -120,25 +121,24 @@ export default function TutorCardScreen() {
 
     const load = async () => {
       try {
-        const [viewerRole, profile, authList, publicList] = await Promise.all([
+        const [viewerRole, profile, tutors] = await Promise.all([
           getAuthRole(),
           getUserProfile(),
           getPublicTutorList(),
-          getPublicTutors(),
         ]);
         if (active) {
           setIsTutor(viewerRole === 'tutor');
 
         }
 
-        // Find tutor in authenticated list first; fall back to public list (no auth needed)
         const matches = (t: { id: string; mentorSlug?: string }) =>
           t.mentorSlug === routeId || t.id === publicId(routeId);
-        const tutor = authList.find(matches) ?? publicList.find(matches);
+        const tutor = tutors.find(matches);
         if (!active || !tutor) return;
         const id = tutor.id;
         setId(id);
-        setSocialUrl((tutor as { socialUrl?: string }).socialUrl ?? '');
+        setSocialUrl(tutor.socialUrl ?? '');
+        setTags(tutor.tags ?? []);
         setProfileUrl('https://platformaapp.ru' + mentorPath(tutor));
         setIsOwnProfile(profile?.id === id);
         if (active && tutor) {
@@ -312,7 +312,10 @@ export default function TutorCardScreen() {
         <View style={styles.nameRow}>
           <Text style={styles.name}>{displayName || 'Наставник'}</Text>
           {displayRole ? (
-            <Text style={styles.roleText} numberOfLines={2}>{displayRole}</Text>
+            <Text style={styles.roleText}>{displayRole}</Text>
+          ) : null}
+          {tags.length > 0 ? (
+            <Text style={styles.roleText}>{tags.map(tag => `#${tag.replace(/^#/, '')}`).join('  ')}</Text>
           ) : null}
         </View>
 
@@ -324,7 +327,7 @@ export default function TutorCardScreen() {
 
         {/^https?:\/\//i.test(socialUrl) ? (
           <Pressable onPress={() => void Linking.openURL(socialUrl)}>
-            <Text style={styles.priceValue}>Соцсети</Text>
+            <Text style={styles.socialLink}>* Соцсети</Text>
           </Pressable>
         ) : null}
         {displayPrice ? (
@@ -587,11 +590,12 @@ const styles = StyleSheet.create({
   heroImage: { width: '100%', aspectRatio: 1, maxHeight: 600, backgroundColor: '#E5E5E5' },
 
   infoBox: { marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderColor: '#1E1E1E' },
-  nameRow: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  nameRow: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 6 },
   name: { fontSize: 18, lineHeight: 24, fontFamily: 'Gramatika-Regular', color: '#181818', marginBottom: 4 },
-  roleText: { fontSize: 13, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#181818' },
+  roleText: { fontSize: 12, lineHeight: 16, fontFamily: 'Gramatika-Regular', color: '#687076' },
+  socialLink: { fontSize: 14, lineHeight: 18, fontFamily: 'Gramatika-Regular', color: '#E02D2D' },
 
-  bioSection: { paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderColor: '#1E1E1E' },
+  bioSection: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 14, borderTopWidth: 1, borderColor: '#1E1E1E' },
   bioText: { fontSize: 13, lineHeight: 20, fontFamily: 'Gramatika-Regular', color: '#181818' },
 
   priceRow: {
