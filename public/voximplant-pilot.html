@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тест звонка Platforma</title>
+<style>
+body { margin: 32px auto; padding: 0 16px; max-width: 680px; font: 16px system-ui, sans-serif; color: #191919; }
+form, label { display: grid; gap: 8px; }
+form { max-width: 360px; gap: 16px; }
+input, button { font: inherit; padding: 8px 12px; }
+#remote { display: flex; flex-wrap: wrap; gap: 10px; }
+video { max-width: 100%; width: 300px; }
+</style>
+<main>
+  <h1>Тест звонка Platforma</h1>
+  <form id="join" autocomplete="off" novalidate>
+    <label>Имя тестового пользователя <input id="username" required></label>
+    <label>Пароль тестового пользователя <input id="password" required type="password" autocomplete="off"></label>
+    <button id="start">Войти в тестовую комнату</button>
+  </form>
+  <p id="status" role="status">Комната conf · приложение meetings.platforma34.n3.voximplant.com</p>
+  <button id="end" type="button" disabled>Завершить звонок</button>
+  <div id="remote"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/voximplant-websdk@4.16.0-3042/voximplant.min.js" integrity="sha384-CqRBs6MPhy5YQwOoe24m8dLGMI9F6Fqj1CkiWwzSn8bQdJUPorJvB/fuZ8bjGszg" crossorigin="anonymous"></script>
+<script>
+const byId = (id) => document.getElementById(id);
+const statusMessage = byId('status');
+const start = byId('start');
+const end = byId('end');
+let finished = false;
+
+byId('join').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const sdk = window.VoxImplant;
+  if (!window.isSecureContext) {
+    statusMessage.textContent = 'Откройте страницу по HTTPS, чтобы включить камеру и микрофон.';
+    return;
+  }
+  if (!sdk) {
+    statusMessage.textContent = 'Не удалось загрузить Voximplant SDK.';
+    return;
+  }
+  const username = byId('username').value.trim();
+  const password = byId('password').value;
+  if (!/^[a-z0-9_.-]+$/i.test(username) || !password) {
+    statusMessage.textContent = 'Введите короткое имя и пароль пользователя Voximplant.';
+    return;
+  }
+  byId('password').value = '';
+  start.disabled = true;
+  statusMessage.textContent = 'Подключение к Voximplant…';
+  let client;
+  let timer;
+  const finish = (message) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    statusMessage.textContent = message + ' Для нового звонка обновите страницу.';
+    end.disabled = true;
+    end.onclick = null;
+    if (client) void client.disconnect().catch(() => {});
+  };
+  try {
+    let phase = 'загрузка SDK';
+    timer = setTimeout(() => finish('Нет ответа Voximplant. Этап: ' + phase + '.'), 20000);
+    client = sdk.getInstance();
+    await client.init({ node: 'NODE_3', remoteVideoContainerId: 'remote' });
+    if (finished) return;
+    phase = 'подключение';
+    if (!await client.connect()) {
+      finish('Voximplant не установил соединение.');
+      return;
+    }
+    if (finished) return;
+    phase = 'вход';
+    const auth = await client.login(username + '@meetings.platforma34.n3.voximplant.com', password);
+    if (finished) return;
+    if (!auth.result) {
+      finish('Вход отклонён' + (auth.code == null ? '.' : ' (' + auth.code + ').'));
+      return;
+    }
+    phase = 'вызов conf';
+    const call = client.call('conf', { sendVideo: true, receiveVideo: true });
+    call.addEventListener(sdk.CallEvents.Connected, () => {
+      clearTimeout(timer);
+      statusMessage.textContent = 'Звонок подключён.';
+    });
+    call.addEventListener(sdk.CallEvents.Failed, (event) => {
+      finish('Вызов не состоялся' + (event.code == null ? '.' : ' (' + event.code + ').'));
+    });
+    call.addEventListener(sdk.CallEvents.Disconnected, () => finish('Звонок завершён.'));
+    end.onclick = () => call.hangup();
+    end.disabled = false;
+    statusMessage.textContent = 'Вызов тестовой комнаты…';
+  } catch {
+    finish('Не удалось подключиться. Проверьте данные пользователя, сеть и разрешения камеры и микрофона.');
+  }
+});
+</script>
+</html>
