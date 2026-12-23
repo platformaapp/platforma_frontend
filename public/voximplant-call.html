@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Видеовстреча Platforma</title>
+<style>
+body { margin: 32px auto; padding: 0 16px; max-width: 680px; font: 16px system-ui, sans-serif; color: #191919; }
+form, label { display: grid; gap: 8px; }
+form { max-width: 360px; gap: 16px; }
+input, button { font: inherit; padding: 8px 12px; }
+#remote { display: flex; flex-wrap: wrap; gap: 10px; }
+video { max-width: 100%; width: 300px; }
+</style>
+<main>
+  <h1>Видеовстреча Platforma</h1>
+  <p id="message" role="status">Разрешите доступ к камере и микрофону при подключении.</p>
+  <button id="join" type="button" disabled>Подключиться</button>
+  <button id="hangup" type="button" hidden>Завершить</button>
+  <a id="back" href="/myevents" hidden>Мои записи</a>
+  <div id="remote"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/voximplant-websdk@4.16.0-3042/voximplant.min.js" integrity="sha384-CqRBs6MPhy5YQwOoe24m8dLGMI9F6Fqj1CkiWwzSn8bQdJUPorJvB/fuZ8bjGszg" crossorigin="anonymous"></script>
+<script>
+(() => {
+  const ticket = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  const message = document.getElementById('message');
+  const join = document.getElementById('join');
+  const hangup = document.getElementById('hangup');
+  const back = document.getElementById('back');
+  if (!ticket || !window.VoxImplant) {
+    message.textContent = ticket ? 'Не удалось загрузить видеосвязь.' : 'Откройте видеовстречу из «Моих записей».';
+    back.hidden = false;
+    return;
+  }
+  const sdk = window.VoxImplant;
+  const client = sdk.getInstance();
+  join.disabled = false;
+  join.onclick = async () => {
+    join.disabled = true;
+    message.textContent = 'Подключаем видеосвязь…';
+    let ended = false;
+    let call;
+    const aborter = new AbortController();
+    const timer = setTimeout(() => finish('Видеосвязь не ответила вовремя.'), 25000);
+    function finish(text) {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      aborter.abort();
+      if (call) call.hangup();
+      void client.disconnect().catch(() => {});
+      message.textContent = text;
+      hangup.hidden = true;
+      back.hidden = false;
+    }
+    try {
+      const response = await fetch('/api/video/voximplant/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket }),
+        signal: aborter.signal,
+      });
+      if (!response.ok) {
+        finish(response.status === 403 ? 'Ссылка устарела. Откройте встречу ещё раз из «Моих записей».' : 'Видеосвязь временно недоступна.');
+        return;
+      }
+      const { username, password, room } = await response.json();
+      await client.init({ node: 'NODE_3', remoteVideoContainerId: 'remote' });
+      if (ended) return;
+      if (!await client.connect()) throw new Error('connection');
+      if (ended) return;
+      const auth = await client.login(username, password);
+      if (ended) return;
+      if (!auth.result) throw new Error('login');
+      call = client.callConference({ number: room, video: { sendVideo: true, receiveVideo: true }, customData: ticket });
+      call.addEventListener(sdk.CallEvents.Connected, () => {
+        if (ended) return;
+        clearTimeout(timer);
+        message.textContent = 'Вы подключились к встрече.';
+      });
+      call.addEventListener(sdk.CallEvents.Failed, () => finish('Не удалось войти в комнату.'));
+      call.addEventListener(sdk.CallEvents.Disconnected, () => finish('Видеовстреча завершена.'));
+      hangup.hidden = false;
+      hangup.onclick = () => finish('Видеовстреча завершена.');
+    } catch {
+      finish('Не удалось подключить видеосвязь. Проверьте подключение и разрешения камеры и микрофона.');
+    }
+  };
+})();
+</script>
+</html>

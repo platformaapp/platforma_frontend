@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { Linking, Platform } from 'react-native';
 
 const MEET_JIT_SI = 'https://meet.jit.si';
 
@@ -24,5 +25,10 @@ export function withoutDeepLinkingPrompt(url: string): string {
  * встроенный WebView с Jitsi IFrame API; в вебе — свой выбор "в браузере / в приложении".
  */
 export async function openJitsi(url: string, meta?: { title?: string }): Promise<void> {
+  if (/^https:\/\/platformaapp\.ru\/voximplant-call\.html#/.test(url)) {
+    if (Platform.OS === 'web') window.location.assign(url);
+    else await Linking.openURL(url);
+    return;
+  }
   router.push({ pathname: '/conference', params: { url, title: meta?.title ?? '' } });
 }

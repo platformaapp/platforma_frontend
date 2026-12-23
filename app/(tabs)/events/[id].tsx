@@ -34,7 +34,7 @@ import { getPublicTutorList } from '@/lib/api/tutor';
 import { getAuthRole, getAuthToken } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
 import { isRegisteredOnEventItem, parseFeedItems, unwrapApiData } from '@/lib/event-feed';
-import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
+import { openJitsi } from '@/lib/jitsi';
 
 function resolveUrl(url: unknown): string | null {
   if (!url || typeof url !== 'string') return null;
@@ -784,12 +784,12 @@ export default function EventDetailScreen() {
         setJoinErrorVisible(true);
         return;
       }
-      // Fallback 1: video_room.url from event detail
-      const backendUrl = event.videoRoom?.url;
-      if (backendUrl) { await openJitsi(backendUrl, { title: event.title }); return; }
-      // Fallback 2: deterministic meet.jit.si room
-      await openJitsi(buildJitsiUrl('event', event.id), { title: event.title });
-    } catch { /* ignore */ } finally {
+      setJoinErrorMessage('Не удалось открыть видеовстречу. Попробуйте ещё раз.');
+      setJoinErrorVisible(true);
+    } catch {
+      setJoinErrorMessage('Не удалось открыть видеовстречу. Попробуйте ещё раз.');
+      setJoinErrorVisible(true);
+    } finally {
       setIsJoining(false);
     }
   }

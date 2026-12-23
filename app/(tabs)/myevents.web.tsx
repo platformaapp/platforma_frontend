@@ -21,7 +21,7 @@ import { AuthError } from '@/lib/api/auth-error';
 import { getMyEventsForStudent, teacherName, type MyEventItem } from '@/lib/api/student-events';
 import { authedFetch } from '@/lib/authed-fetch';
 import { parseFeedItems } from '@/lib/event-feed';
-import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
+import { openJitsi } from '@/lib/jitsi';
 
 type RecommendedEvent = { id: string; title: string; coverUrl?: string; mentorName?: string; datetimeStart?: string };
 
@@ -283,10 +283,11 @@ function MyEventsList() {
 
   async function joinBooking(booking: BookingItem, title: string) {
     const viewerRole = booking._viewerRole ?? role;
-    if (booking.videoUrl) { openJitsi(booking.videoUrl, { title }); return; }
+
     const res = await authedFetch(`${API_BASE}/api/${viewerRole}/bookings/${booking.id}/join`).catch(() => null);
     const url = res?.ok ? (await res.json().catch(() => ({}))).join_url ?? null : null;
-    openJitsi(url ?? buildJitsiUrl('booking', booking.id), { title });
+    if (!url) { window.alert('Не удалось открыть видеовстречу.'); return; }
+    await openJitsi(url, { title });
   }
 
   const now = Date.now();

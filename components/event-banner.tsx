@@ -7,7 +7,7 @@ import { endpoints } from '@/constants/env';
 import { getMyEventsForStudent } from '@/lib/api/student-events';
 import { authedFetch } from '@/lib/authed-fetch';
 import { getAuthToken } from '@/lib/auth';
-import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
+import { openJitsi } from '@/lib/jitsi';
 
 const MEETING_DURATION_MS = 90 * 60 * 1000;
 
@@ -126,7 +126,8 @@ export function EventBanner() {
     setJoining(true);
     try {
       const url = await joinEvent(eventId);
-      await openJitsi(url ?? buildJitsiUrl('event', eventId));
+      if (!url) throw new Error('Ссылка на видеовстречу недоступна');
+      await openJitsi(url);
     } catch {
       router.push(`/(tabs)/events/${eventId}` as any);
     } finally {

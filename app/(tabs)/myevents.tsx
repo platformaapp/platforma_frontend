@@ -25,7 +25,7 @@ import { friendlyHttpErrorMessage } from '@/lib/api/http-error';
 import { getMyEventsForStudent, teacherName, type MyEventItem } from '@/lib/api/student-events';
 import { getUserProfile } from '@/lib/auth';
 import { authedFetch } from '@/lib/authed-fetch';
-import { buildJitsiUrl, openJitsi } from '@/lib/jitsi';
+import { openJitsi } from '@/lib/jitsi';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -554,12 +554,13 @@ export default function MyEventsScreen() {
             style={styles.videoButton}
             onPress={async () => {
               const bookingTitle = `Личная встреча с ${otherPartyName}`;
-              if (item.videoUrl) { openJitsi(item.videoUrl, { title: bookingTitle }); return; }
+
               // В этой конкретной брони роль пользователя может отличаться от выбранной
               // в приложении (наставник тоже видит свои брони как ученик).
               const res = await authedFetch(`${API_BASE}/api/${item._viewerRole ?? role}/bookings/${item.id}/join`).catch(() => null);
               const url = res?.ok ? (await res.json().catch(() => ({}))).join_url ?? null : null;
-              openJitsi(url ?? buildJitsiUrl('booking', item.id), { title: bookingTitle });
+              if (!url) { Alert.alert('Не удалось открыть видеовстречу'); return; }
+              await openJitsi(url, { title: bookingTitle });
             }}
           >
             <Text style={styles.videoButtonText}>Войти во встречу</Text>
@@ -632,7 +633,6 @@ export default function MyEventsScreen() {
   let nearestMs: number | null = null;
   let nearestEventId: string | null = null;
   let nearestBookingId: string | null = null;
-  let nearestBookingVideoUrl: string | null = null;
   let nearestBookingTitle: string | null = null;
   let nearestBookingViewerRole: 'student' | 'tutor' | null = null;
 
@@ -642,7 +642,6 @@ export default function MyEventsScreen() {
       nearestMs = ms;
       nearestEventId = e.id;
       nearestBookingId = null;
-      nearestBookingVideoUrl = null;
       nearestBookingTitle = null;
       nearestBookingViewerRole = null;
     }
@@ -652,7 +651,6 @@ export default function MyEventsScreen() {
     if (ms > now && ms !== Infinity && (nearestMs === null || ms < nearestMs)) {
       nearestMs = ms;
       nearestBookingId = b.id;
-      nearestBookingVideoUrl = b.videoUrl ?? null;
       nearestEventId = null;
       nearestBookingViewerRole = b._viewerRole ?? null;
       const isViewerTutor = b._viewerRole === 'tutor';
@@ -753,10 +751,11 @@ export default function MyEventsScreen() {
                 router.push(`/(tabs)/events/${nearestEventId}` as any);
               } else if (nearestBookingId) {
                 const meta = { title: nearestBookingTitle ?? undefined };
-                if (nearestBookingVideoUrl) { openJitsi(nearestBookingVideoUrl, meta); return; }
+
                 const res = await authedFetch(`${API_BASE}/api/${nearestBookingViewerRole ?? role}/bookings/${nearestBookingId}/join`).catch(() => null);
                 const url = res?.ok ? (await res.json().catch(() => ({}))).join_url ?? null : null;
-                openJitsi(url ?? buildJitsiUrl('booking', nearestBookingId), meta);
+                if (!url) { Alert.alert('Не удалось открыть видеовстречу'); return; }
+                await openJitsi(url, meta);
               }
             }}
           >
@@ -872,10 +871,11 @@ export default function MyEventsScreen() {
                       setMenuBooking(null);
                       if (!b) return;
                       const bookingTitle = `Личная встреча с ${otherName}`;
-                      if (b.videoUrl) { openJitsi(b.videoUrl, { title: bookingTitle }); return; }
+
                       const res = await authedFetch(`${API_BASE}/api/${b._viewerRole ?? role}/bookings/${b.id}/join`).catch(() => null);
                       const url = res?.ok ? (await res.json().catch(() => ({}))).join_url ?? null : null;
-                      openJitsi(url ?? buildJitsiUrl('booking', b.id), { title: bookingTitle });
+                      if (!url) { Alert.alert('Не удалось открыть видеовстречу'); return; }
+                      await openJitsi(url, { title: bookingTitle });
                     }}
                   >
                     <Text style={styles.modalActionButtonText}>Открыть видео</Text>
