@@ -6,46 +6,79 @@
 <meta name="referrer" content="no-referrer">
 <title>Видеовстреча Platforma</title>
 <style>
-body { margin: 0; color: #181818; font: 16px system-ui, sans-serif; }
-main { max-width: 1000px; margin: 0 auto; padding: clamp(16px, 4vw, 40px); }
-h1 { font-size: clamp(24px, 4vw, 36px); margin: 0 0 12px; }
-#message { min-height: 1.5em; }
-#media { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 16px; }
-#remote-panel, #local-panel { min-width: 0; background: #f3f3f3; padding: 12px; border-radius: 8px; }
-#remote { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
-#local, #remote:not(:empty) { margin-top: 8px; }
-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #202020; border-radius: 5px; }
-#controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-button, #back { font: inherit; padding: 8px 12px; }
-button { border: 1px solid #555; border-radius: 5px; background: #fff; color: inherit; cursor: pointer; }
-button:disabled { cursor: default; }
-#hangup { color: #fff; background: #a81818; border-color: #a81818; }
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #f6f3ef; background: #181719; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { min-height: 100svh; display: flex; flex-direction: column; max-width: 1520px; margin: auto; padding: 0 clamp(14px, 4vw, 48px); }
+.header { min-height: 76px; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid #393538; }
+.wordmark { font-size: 24px; font-weight: 700; letter-spacing: -.08em; color: #ff796f; }
+h1 { font-size: clamp(17px, 3vw, 22px); font-weight: 550; margin: 0; }
+#duration { margin-left: auto; font-variant-numeric: tabular-nums; color: #bcb3b4; }
+#message { margin: 16px 0; color: #d3cbca; min-height: 22px; }
+#media { position: relative; flex: 1; display: grid; align-content: stretch; min-height: 260px; background: #222023; border: 1px solid #393538; border-radius: 16px; overflow: hidden; }
+main:fullscreen { max-width: none; background: #181719; }
+#remote-panel { display: flex; flex-direction: column; min-height: 0; }
+#waiting { margin: auto; padding: 24px; color: #d3cbca; text-align: center; }
+#remote { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
+#remote:empty { display: none; }
+.tile { display: grid; place-items: center; min-width: 0; min-height: 200px; background: #1c1a1d; }
+#local-panel { position: absolute; right: 16px; bottom: 16px; width: clamp(114px, 23%, 250px); border: 1px solid #575053; border-radius: 12px; overflow: hidden; background: #302c30; }
+#media[data-preview] #local-panel { position: relative; inset: auto; align-self: center; justify-self: center; width: min(90%, 480px); margin: 24px 0; }
+#media[data-preview] #remote-panel { display: none; }
+.local-label { padding: 7px 10px; display: block; font-size: .85rem; }
+#camera-status { font-size: .875rem; margin: 0; padding: 8px 10px; color: #ebd6d4; }
+video { display: block; width: 100%; object-fit: contain; background: #201d21; }
+#local video, #preview { aspect-ratio: 16 / 10; object-fit: cover; }
+#preview { transform: scaleX(-1); }
+#remote video { max-height: 72vh; }
+#controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 16px 0 max(16px, env(safe-area-inset-bottom)); }
+button, #back { font: inherit; font-size: .88rem; padding: 9px 13px; min-height: 44px; }
+button { border: 1px solid #575053; border-radius: 9px; background: #302c30; color: inherit; cursor: pointer; }
+button:hover { background: #403a40; }
+button[aria-pressed="true"] { background: #f2ded9; color: #211b20; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#join, #hangup { color: #fff; background: #a62a34; border-color: #a62a34; }
+#join:hover, #hangup:hover { background: #bf3440; }
+#back { color: #f7b1aa; }
 [hidden] { display: none !important; }
-@media (max-width: 540px) { #media { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .header { min-height: 56px; gap: 12px; }
+  #local-panel { right: 8px; bottom: 8px; }
+  #controls { gap: 6px; }
+  button, #back { font-size: .82rem; padding: 7px 9px; }
+}
 </style>
 <main>
-  <h1>Видеовстреча Platforma</h1>
-  <p id="message" role="status">Разрешите доступ к камере и микрофону при подключении.</p>
-  <section id="media" aria-label="Видео встречи" hidden>
+  <header class="header">
+    <span class="wordmark" aria-label="Platforma">p(34)</span>
+    <h1>Видеовстреча</h1>
+    <span id="duration" hidden></span>
+  </header>
+  <p id="message" role="status">Перед входом можно проверить камеру.</p>
+  <section id="media" data-preview aria-label="Видео встречи">
     <div id="remote-panel">
-      <strong>Участники</strong>
-      <p id="waiting">Видео участников пока нет.</p>
+      <p id="waiting">Видео участников появится здесь.</p>
       <div id="remote"></div>
     </div>
     <div id="local-panel">
-      <strong>Вы</strong>
+      <video id="preview" muted autoplay playsinline hidden></video>
       <div id="local"></div>
-      <p id="camera-status" role="status" hidden></p>
+      <span class="local-label">Вы</span>
+      <p id="camera-status" role="status">Предпросмотр выключен.</p>
     </div>
   </section>
-  <div id="controls">
-    <button id="join" type="button" disabled>Подключиться</button>
-    <button id="mic" type="button" hidden>Выключить микрофон</button>
-    <button id="camera" type="button" hidden>Выключить камеру</button>
-    <button id="play" type="button" hidden>Воспроизвести звук и видео</button>
+  <nav id="controls" aria-label="Управление встречей">
+    <button id="preview-button" type="button" hidden>Проверить камеру</button>
+    <button id="join" type="button" disabled>Войти во встречу</button>
+    <button id="mic" type="button" aria-pressed="false" hidden>Микрофон</button>
+    <button id="camera" type="button" aria-pressed="false" hidden>Камера</button>
+    <button id="share" type="button" aria-pressed="false" hidden>Показать экран</button>
+    <button id="fullscreen" type="button" hidden>На весь экран</button>
+    <button id="play" type="button" hidden>Включить воспроизведение</button>
     <button id="hangup" type="button" hidden>Завершить</button>
     <a id="back" href="/myevents" hidden>Мои записи</a>
-  </div>
+  </nav>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/voximplant-websdk@4.16.0-3042/voximplant.min.js" integrity="sha384-CqRBs6MPhy5YQwOoe24m8dLGMI9F6Fqj1CkiWwzSn8bQdJUPorJvB/fuZ8bjGszg" crossorigin="anonymous"></script>
 <script>
@@ -56,6 +89,7 @@ button:disabled { cursor: default; }
   const join = document.getElementById('join');
   const hangup = document.getElementById('hangup');
   const back = document.getElementById('back');
+  const meeting = document.querySelector('main');
   const media = document.getElementById('media');
   const remote = document.getElementById('remote');
   const waiting = document.getElementById('waiting');
@@ -63,21 +97,76 @@ button:disabled { cursor: default; }
   const camera = document.getElementById('camera');
   const cameraStatus = document.getElementById('camera-status');
   const play = document.getElementById('play');
+  const preview = document.getElementById('preview');
+  const previewButton = document.getElementById('preview-button');
+  const fullscreen = document.getElementById('fullscreen');
+  const share = document.getElementById('share');
+  const duration = document.getElementById('duration');
+  let previewStream;
+  let cameraAvailable = true;
+  let previewRequest = 0;
+  function stopPreview() {
+    previewRequest += 1;
+    previewStream?.getTracks().forEach(track => track.stop());
+    previewStream = undefined;
+    preview.srcObject = null;
+    preview.hidden = true;
+  }
   if (!ticket || !window.VoxImplant) {
     message.textContent = ticket ? 'Не удалось загрузить видеосвязь.' : 'Откройте видеовстречу из «Моих записей».';
+    media.hidden = true;
+    join.hidden = true;
     back.hidden = false;
     return;
   }
   const sdk = window.VoxImplant;
   const client = sdk.getInstance();
   join.disabled = false;
+  previewButton.hidden = !navigator.mediaDevices?.getUserMedia;
+  previewButton.onclick = async () => {
+    const request = ++previewRequest;
+    previewButton.disabled = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      if (request !== previewRequest) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      previewStream?.getTracks().forEach(track => track.stop());
+      previewStream = stream;
+      preview.srcObject = stream;
+      preview.hidden = false;
+      cameraAvailable = true;
+      cameraStatus.hidden = true;
+    } catch {
+      if (request !== previewRequest) return;
+      cameraAvailable = false;
+      cameraStatus.hidden = false;
+      cameraStatus.textContent = 'Камера недоступна. Можно войти без видео.';
+    } finally {
+      previewButton.disabled = false;
+    }
+  };
+  window.addEventListener('pagehide', stopPreview);
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement === meeting ? 'Выйти из полноэкранного режима' : 'На весь экран';
+  });
   join.onclick = async () => {
     join.disabled = true;
+    previewButton.hidden = true;
+    stopPreview();
     message.textContent = 'Подключаем видеосвязь…';
     let ended = false;
     let call;
     let muted = false;
-    let cameraOn = true;
+    let cameraOn = cameraAvailable;
+    let sharing = false;
+    let clock;
+    function setSharing(active) {
+      sharing = active;
+      share.setAttribute('aria-pressed', String(active));
+      share.textContent = active ? 'Остановить показ' : 'Показать экран';
+    }
     const remoteVideos = new Map();
 
     async function showPreview() {
@@ -103,6 +192,7 @@ button:disabled { cursor: default; }
     function addVideo({ mediaRenderer }) {
       if (ended || mediaRenderer.kind === 'audio' || remoteVideos.has(mediaRenderer.id)) return;
       const tile = document.createElement('div');
+      tile.className = 'tile';
       remote.append(tile);
       remoteVideos.set(mediaRenderer.id, tile);
       mediaRenderer.render(tile);
@@ -121,12 +211,15 @@ button:disabled { cursor: default; }
       if (ended) return;
       ended = true;
       clearTimeout(timer);
+      clearInterval(clock);
+      duration.hidden = true;
+      if (document.fullscreenElement === meeting) void document.exitFullscreen().catch(() => {});
       aborter.abort();
       try { call?.hangup(); } catch { /* The provider may have already ended the call. */ }
       void client.showLocalVideo(false).catch(() => {});
       void client.disconnect().catch(() => {});
       message.textContent = text;
-      for (const element of [hangup, mic, camera, play, media]) element.hidden = true;
+      for (const element of [hangup, mic, camera, share, fullscreen, play, media]) element.hidden = true;
       remote.replaceChildren();
       back.hidden = false;
     }
@@ -149,7 +242,7 @@ button:disabled { cursor: default; }
       const auth = await client.login(username, password);
       if (ended) return;
       if (!auth.result) throw new Error('login');
-      call = client.callConference({ number: room, video: { sendVideo: true, receiveVideo: true }, customData: ticket });
+      call = client.callConference({ number: room, video: { sendVideo: cameraOn, receiveVideo: true }, customData: ticket });
       call.addEventListener(sdk.CallEvents.EndpointAdded, ({ endpoint }) => {
         endpoint.addEventListener(sdk.EndpointEvents.RemoteMediaAdded, addVideo);
         endpoint.addEventListener(sdk.EndpointEvents.RemoteMediaRemoved, removeVideo);
@@ -162,8 +255,25 @@ button:disabled { cursor: default; }
         if (ended) return;
         clearTimeout(timer);
         message.textContent = 'Вы подключились к встрече.';
-        for (const element of [media, mic, camera, play]) element.hidden = false;
-        void showPreview();
+        media.removeAttribute('data-preview');
+        for (const element of [media, mic, camera]) element.hidden = false;
+        play.hidden = false;
+        share.hidden = !navigator.mediaDevices?.getDisplayMedia;
+        fullscreen.hidden = !meeting.requestFullscreen;
+        camera.setAttribute('aria-pressed', String(!cameraOn));
+        if (cameraOn) void showPreview();
+        else {
+          cameraStatus.textContent = 'Камера выключена.';
+          cameraStatus.hidden = false;
+        }
+        const started = Date.now();
+        const updateClock = () => {
+          const seconds = Math.floor((Date.now() - started) / 1000);
+          duration.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        };
+        updateClock();
+        clock = setInterval(updateClock, 1000);
+        duration.hidden = false;
       });
       call.addEventListener(sdk.CallEvents.Failed, ({ code }) => {
         finish(Number.isInteger(code) ? `Не удалось войти в комнату (код ${code}).` : 'Не удалось войти в комнату.');
@@ -173,7 +283,8 @@ button:disabled { cursor: default; }
         if (muted) call.unmuteMicrophone();
         else call.muteMicrophone();
         muted = !muted;
-        mic.textContent = muted ? 'Включить микрофон' : 'Выключить микрофон';
+        mic.setAttribute('aria-pressed', String(muted));
+        mic.textContent = muted ? 'Микрофон выкл.' : 'Микрофон';
       };
       camera.onclick = async () => {
         camera.disabled = true;
@@ -181,7 +292,8 @@ button:disabled { cursor: default; }
           await call.sendVideo(!cameraOn);
           if (ended) return;
           cameraOn = !cameraOn;
-          camera.textContent = cameraOn ? 'Выключить камеру' : 'Включить камеру';
+          camera.setAttribute('aria-pressed', String(!cameraOn));
+          camera.textContent = cameraOn ? 'Камера' : 'Камера выкл.';
           if (cameraOn) await showPreview();
           else {
             await client.showLocalVideo(false);
@@ -196,6 +308,30 @@ button:disabled { cursor: default; }
         } finally {
           camera.disabled = false;
         }
+      };
+      call.addEventListener(sdk.CallEvents.SharingStopped, () => setSharing(false));
+      share.onclick = async () => {
+        share.disabled = true;
+        try {
+          if (sharing) await call.stopSharingScreen();
+          else {
+            await call.shareScreen(false, false);
+            if (!ended) setSharing(true);
+          }
+        } catch (error) {
+          if (!ended) message.textContent = error?.name === 'NotAllowedError'
+            ? 'Показ экрана отменён.'
+            : 'Не удалось начать показ экрана.';
+        } finally {
+          share.disabled = false;
+        }
+      };
+      fullscreen.onclick = () => {
+        const change = document.fullscreenElement === meeting
+          ? document.exitFullscreen() : meeting.requestFullscreen();
+        void change.catch(() => {
+          message.textContent = 'Полноэкранный режим недоступен.';
+        });
       };
       play.onclick = () => {
         const elements = [...remote.querySelectorAll('video'), ...document.querySelectorAll('audio')];
