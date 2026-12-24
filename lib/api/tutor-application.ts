@@ -25,6 +25,7 @@ export async function getCabinetAccess() {
 }
 
 export async function submitTutorApplication(fields: {
+  fullName?: string;
   socialUrl?: string;
   phone?: string; telegram?: string;
   shortBio: string; bio: string; specialization: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;

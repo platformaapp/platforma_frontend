@@ -1,3 +1,4 @@
+import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -45,8 +46,8 @@ export default function RegisterTutorScreenWeb() {
     const phoneDigits = phone.replace(/\D/g, '');
     const phoneMatch = phoneDigits.match(/^(?:[78])?(\d{10})$/);
     if (!phoneMatch) newErrors.phone = phone.trim() ? 'Неверный формат телефона' : 'Укажите телефон';
-    if (!telegram.trim().replace(/^@/, '').trim()) newErrors.telegram = 'Укажите Telegram';
-    if (!fullName.trim()) newErrors.fullName = 'Поле не заполнено!';
+    if (!/^[a-zA-Z0-9_]{1,100}$/.test(telegram.trim().replace(/^@/, ''))) newErrors.telegram = 'Укажите Telegram';
+    if (!isFullName(fullName)) newErrors.fullName = FULL_NAME_ERROR;
     if (!email.trim()) newErrors.email = 'Поле не заполнено!';
     else if (!email.includes('@')) newErrors.email = 'Неверный формат email';
     if (password.length < 7) newErrors.password = 'Пароль слишком короткий!';
@@ -63,7 +64,7 @@ export default function RegisterTutorScreenWeb() {
       const requestBody: Record<string, string> = {
         email: email.trim(),
         password,
-        fullName: fullName.trim(),
+        fullName: normalizeFullName(fullName),
         role: 'tutor',
         bio: '',
         phone: '+7' + phoneMatch[1],
@@ -119,7 +120,7 @@ export default function RegisterTutorScreenWeb() {
           const fresh: UserProfile = {
             id: String((tp as any).id ?? user?.id ?? ''),
             email: tp.email ?? user?.email ?? email.trim(),
-            full_name: tp.full_name ?? (tp as any).fullName ?? user?.full_name ?? fullName.trim(),
+            full_name: tp.full_name ?? (tp as any).fullName ?? user?.full_name ?? normalizeFullName(fullName),
             avatar_url: (tp as any).avatar_url ?? (tp as any).avatarUrl ?? user?.avatar_url,
             role: 'tutor',
           };
@@ -148,7 +149,7 @@ export default function RegisterTutorScreenWeb() {
           </View>
 
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-            <PlusField label="Имя" value={fullName} error={errors.fullName}
+            <PlusField label="Фамилия, имя, отчество *" value={fullName} error={errors.fullName}
               onChangeText={(t) => { setFullName(t); if (errors.fullName) setErrors((e) => ({ ...e, fullName: undefined })); }} />
 
             <RegistrationEmailNotice />

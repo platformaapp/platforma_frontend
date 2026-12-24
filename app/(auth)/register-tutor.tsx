@@ -1,3 +1,4 @@
+import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
@@ -54,8 +55,8 @@ export default function RegisterTutorScreen() {
     const newErrors: typeof errors = {};
     
     // Валидация обязательных полей
-    if (!fullName.trim()) {
-      newErrors.fullName = 'Поле не заполнено!';
+    if (!isFullName(fullName)) {
+      newErrors.fullName = FULL_NAME_ERROR;
     }
     if (!email.trim()) {
       newErrors.email = 'Поле не заполнено!';
@@ -67,7 +68,7 @@ export default function RegisterTutorScreen() {
     } else if (!isValidPhoneRU(phoneRaw)) {
       newErrors.phone = 'Неверный формат телефона';
     }
-    if (!telegram.trim().replace(/^@/, '').trim()) {
+    if (!/^[a-zA-Z0-9_]{1,100}$/.test(telegram.trim().replace(/^@/, ''))) {
       newErrors.telegram = 'Поле не заполнено!';
     }
     if (password.length < 7) {
@@ -92,7 +93,7 @@ export default function RegisterTutorScreen() {
       const requestBody = {
         email: email.trim(),
         password,
-        fullName: fullName.trim(),
+        fullName: normalizeFullName(fullName),
         role: 'tutor',
         phone: normalizePhoneRU(phoneRaw),
         avatarUrl: '',
@@ -175,7 +176,7 @@ export default function RegisterTutorScreen() {
             const fresh: UserProfile = {
               id: String((tp as any).id ?? user?.id ?? ''),
               email: tp.email ?? user?.email ?? email.trim(),
-              full_name: tp.full_name ?? (tp as any).fullName ?? user?.full_name ?? fullName.trim(),
+              full_name: tp.full_name ?? (tp as any).fullName ?? user?.full_name ?? normalizeFullName(fullName),
               avatar_url: (tp as any).avatar_url ?? (tp as any).avatarUrl ?? user?.avatar_url,
               role: 'tutor',
             };
@@ -222,7 +223,7 @@ export default function RegisterTutorScreen() {
 
       <View>
         <LabeledInput 
-          placeholder="Имя и фамилия" 
+          placeholder="Фамилия, имя, отчество *"
           value={fullName} 
           onChangeText={(text: string) => {
             setFullName(text);

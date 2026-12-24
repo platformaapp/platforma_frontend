@@ -1,3 +1,4 @@
+import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { getUserProfile } from '@/lib/auth';
 import { submitTutorApplication } from '@/lib/api/tutor-application';
 import { uploadEventImage } from '@/lib/api/events';
@@ -17,6 +18,7 @@ const ABOUT_LIMIT = 400;
 export default function RegisterTutorStep2Screen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [fullName, setFullName] = useState('');
   const [shortBio, setShortBio] = useState('');
   const [specialization, setSpecialization] = useState('');
   const [about, setAbout] = useState('');
@@ -27,6 +29,7 @@ export default function RegisterTutorStep2Screen() {
     let active = true;
     void getUserProfile().then(profile => {
       if (!active) return;
+      if (profile?.full_name) setFullName(value => value || profile.full_name!);
       if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
       if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
     }).catch(() => {});
@@ -63,6 +66,7 @@ export default function RegisterTutorStep2Screen() {
   }
 
   async function onSubmit() {
+    if (!isFullName(fullName)) { Alert.alert('Проверьте ФИО', FULL_NAME_ERROR); return; }
     if (!avatarUri) { Alert.alert('Фото обязательно', 'Загрузите фотографию'); return; }
     const phoneMatch = phone.replace(/\D/g, '').match(/^(?:[78])?(\d{10})$/);
     const telegramHandle = telegram.trim().replace(/^@/, '');
@@ -84,7 +88,7 @@ export default function RegisterTutorStep2Screen() {
     setIsSubmitting(true);
     try {
       const avatarUrl = await uploadEventImage(avatarUri);
-      await submitTutorApplication({ phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim(), groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
+      await submitTutorApplication({ fullName: normalizeFullName(fullName), phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim(), groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
       router.replace('/tutor-application-sent');
     } catch (e: any) {
       Alert.alert('Ошибка', e?.message ?? 'Неизвестная ошибка');
@@ -107,6 +111,8 @@ export default function RegisterTutorStep2Screen() {
             <ThemedText type="title" style={styles.title}>РЕГИСТРАЦИЯ{"\n"}НАСТАВНИКА</ThemedText>
             <View style={styles.stepBadge}><ThemedText>Шаг 2</ThemedText></View>
           </View>
+
+          <TextInput style={styles.input} placeholder="Фамилия, имя, отчество *" value={fullName} onChangeText={setFullName} maxLength={255} />
 
           <View style={styles.inputWithCounter}>
             <TextInput

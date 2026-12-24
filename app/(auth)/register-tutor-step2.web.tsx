@@ -1,3 +1,4 @@
+import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { getUserProfile } from '@/lib/auth';
 import { submitTutorApplication } from '@/lib/api/tutor-application';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
@@ -19,6 +20,7 @@ export default function RegisterTutorStep2ScreenWeb() {
   const router = useRouter();
   const { redirect, existing } = useLocalSearchParams<{ redirect?: string; existing?: string }>();
   const returnTo = safeAuthRedirect(redirect);
+  const [fullName, setFullName] = useState('');
   const [shortBio, setShortBio] = useState('');
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
@@ -28,6 +30,7 @@ export default function RegisterTutorStep2ScreenWeb() {
     let active = true;
     void getUserProfile().then(profile => {
       if (!active) return;
+      if (profile?.full_name) setFullName(value => value || profile.full_name!);
       if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
       if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
     }).catch(() => {});
@@ -54,6 +57,7 @@ export default function RegisterTutorStep2ScreenWeb() {
 
   async function onSubmit() {
     setError(null);
+    if (!isFullName(fullName)) { setError(FULL_NAME_ERROR); return; }
     if (!avatarUri) { setError('Загрузите фотографию — это обязательное поле'); return; }
     const phoneMatch = phone.replace(/\D/g, '').match(/^(?:[78])?(\d{10})$/);
     const telegramHandle = telegram.trim().replace(/^@/, '');
@@ -78,7 +82,7 @@ export default function RegisterTutorStep2ScreenWeb() {
       if (avatarUri) avatarUrl = await uploadEventImage(avatarUri);
 
       await submitTutorApplication({
-        phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
+        fullName: normalizeFullName(fullName), phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
         specialization: specialization!.trim(), socialUrl: socialUrl.trim(),
         groupMeetings: groupMeetings.trim(), hourlyRate: rateValue,
       });
@@ -104,6 +108,7 @@ export default function RegisterTutorStep2ScreenWeb() {
           </View>
 
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+            <PlusField label="Фамилия, имя, отчество *" value={fullName} onChangeText={setFullName} maxLength={255} />
             <PlusField
               label="Короткое био"
               hint="(например, фотограф The Blueprint)"

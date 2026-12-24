@@ -1,3 +1,4 @@
+import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -92,8 +93,8 @@ export default function RegisterStudentScreen() {
     const newErrors: typeof errors = {};
     
     // Валидация обязательных полей
-    if (!fullName.trim()) {
-      newErrors.fullName = 'Поле не заполнено!';
+    if (!isFullName(fullName)) {
+      newErrors.fullName = FULL_NAME_ERROR;
     }
     if (!email.trim()) {
       newErrors.email = 'Поле не заполнено!';
@@ -115,7 +116,7 @@ export default function RegisterStudentScreen() {
     }
     
     if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
-    if (!telegram.trim().replace(/^@/, '').trim()) newErrors.telegram = 'Укажите Telegram';
+    if (!/^[a-zA-Z0-9_]{1,100}$/.test(telegram.trim().replace(/^@/, ''))) newErrors.telegram = 'Укажите Telegram';
     setErrors(newErrors);
     
     // Если есть ошибки, не отправляем запрос
@@ -136,7 +137,7 @@ export default function RegisterStudentScreen() {
       const requestBody: Record<string, string> = {
         email: email.trim(),
         password,
-        fullName: fullName.trim(),
+        fullName: normalizeFullName(fullName),
         role: 'student',
         phone: normalizePhoneRU(phoneRaw),
         bio: '',
@@ -238,7 +239,7 @@ export default function RegisterStudentScreen() {
           const fresh: UserProfile = {
             id: String((sp as any).id ?? user?.id ?? ''),
             email: sp.email ?? user?.email ?? email.trim(),
-            full_name: sp.full_name ?? (sp as any).fullName ?? user?.full_name ?? fullName.trim(),
+            full_name: sp.full_name ?? (sp as any).fullName ?? user?.full_name ?? normalizeFullName(fullName),
             phone: sp.phone ?? user?.phone ?? normalizePhoneRU(phoneRaw),
             avatar_url: (sp as any).avatar_url ?? (sp as any).avatarUrl ?? user?.avatar_url ?? uploadedAvatarUrl,
             role: 'student',
@@ -279,7 +280,7 @@ export default function RegisterStudentScreen() {
 
       <View>
         <LabeledInput 
-          placeholder="Имя и фамилия" 
+          placeholder="Фамилия, имя, отчество *"
           value={fullName} 
           onChangeText={(text: string) => {
             setFullName(text);
