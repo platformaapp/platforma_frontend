@@ -25,7 +25,10 @@ export function withoutDeepLinkingPrompt(url: string): string {
  * встроенный WebView с Jitsi IFrame API; в вебе — свой выбор "в браузере / в приложении".
  */
 export async function openJitsi(url: string, meta?: { title?: string }): Promise<void> {
-  if (/^https:\/\/platformaapp\.ru\/voximplant-call\.html#/.test(url)) {
+  const hostedMeeting =
+    /^https:\/\/platformaapp\.ru\/voximplant-call\.html#/.test(url) ||
+    /^https:\/\/telemost\.yandex\.ru\/j\/[a-z0-9]+$/i.test(url);
+  if (hostedMeeting) {
     if (Platform.OS === 'web') window.location.assign(url);
     else await Linking.openURL(url);
     return;
