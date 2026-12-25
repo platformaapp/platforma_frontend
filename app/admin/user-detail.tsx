@@ -1,4 +1,3 @@
-import { MENTOR_CATEGORIES, MENTOR_CATEGORY_KEYS, type MentorCategory } from '@/constants/mentor-categories';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -37,7 +36,6 @@ type UserDetail = {
   defaultPaymentMethodId?: string | null;
   createdAt?: string;
   updatedAt?: string;
-  mentorCategory?: MentorCategory;
   applicationId?: string | null;
   applicationStatus?: string | null;
   rejectionReason?: string | null;
@@ -97,7 +95,6 @@ export default function AdminUserDetailScreen() {
   const [rejectReason, setRejectReason] = useState('');
   const [isActioning, setActioning] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [mentorCategory, setMentorCategory] = useState<MentorCategory>('recommended');
 
   const [tags, setTags] = useState<string[]>([]);
   const [savingTags, setSavingTags] = useState(false);
@@ -133,8 +130,6 @@ export default function AdminUserDetailScreen() {
         const raw = data?.data ?? data?.user ?? data;
         if (active) setTags(Array.isArray(raw.tags) ? raw.tags : []);
         if (active) setCommissionInput(String(raw.commissionRate ?? raw.commission_rate ?? ''));
-        const category = MENTOR_CATEGORY_KEYS.find(key => key === raw.mentorCategory) ?? 'recommended';
-        if (active) setMentorCategory(category);
         if (active) setUser({
           id: String(raw.id ?? ''),
           email: raw.email ?? '',
@@ -155,7 +150,6 @@ export default function AdminUserDetailScreen() {
           defaultPaymentMethodId: raw.defaultPaymentMethodId ?? raw.default_payment_method_id ?? null,
           createdAt: raw.createdAt ?? raw.created_at,
           updatedAt: raw.updatedAt ?? raw.updated_at,
-          mentorCategory: category,
           applicationId: raw.applicationId ?? raw.application_id ?? null,
           applicationStatus: raw.applicationStatus ?? raw.application_status ?? null,
           rejectionReason: raw.rejectionReason ?? raw.rejection_reason ?? null,
@@ -180,19 +174,14 @@ export default function AdminUserDetailScreen() {
       if (!token) return;
       const res = await fetch(`${endpoints.adminApplications}/${user.applicationId}/approve`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mentorCategory }),
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         setActionError(d?.message ?? `Ошибка (${res.status})`);
         return;
       }
-      if (user.applicationStatus === 'approved') {
-        setUser(current => current ? { ...current, mentorCategory } : current);
-      } else {
-        adminGoBack(router, '/admin/users');
-      }
+      adminGoBack(router, '/admin/users');
     } catch {
       setActionError('Не удалось выполнить действие');
     } finally {
@@ -423,29 +412,6 @@ export default function AdminUserDetailScreen() {
             {user.applicationStatus === 'rejected' && (
               <Row label="Причина отказа" value={user.rejectionReason} />
             )}
-            {user.applicationId && !showRejectBox && (user.applicationStatus === 'pending' || user.applicationStatus === 'approved') ? (
-              <View style={styles.appActions}>
-                <Text style={styles.rowLabel}>Рубрика в каталоге наставников</Text>
-                <View style={styles.mentorCategoryOptions}>
-                  {MENTOR_CATEGORY_KEYS.map(key => (
-                    <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: key === mentorCategory }}
-                      disabled={isActioning} onPress={() => setMentorCategory(key)}
-                      style={[styles.mentorCategoryChoice, key === mentorCategory && styles.mentorCategoryChoiceActive]}>
-                      <Text>{MENTOR_CATEGORIES[key]}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {user.applicationStatus === 'approved' ? (
-                  <>
-                    {actionError ? <Text style={styles.actionErrorText}>{actionError}</Text> : null}
-                    <Pressable style={[styles.approveActionBtn, (isActioning || mentorCategory === user.mentorCategory) && styles.btnDisabled]}
-                      disabled={isActioning || mentorCategory === user.mentorCategory} onPress={handleApprove}>
-                      <Text style={styles.approveActionBtnText}>Сохранить рубрику</Text>
-                    </Pressable>
-                  </>
-                ) : null}
-              </View>
-            ) : null}
             {user.applicationStatus === 'pending' && user.applicationId && (
               <View style={styles.appActions}>
                 {actionError ? <Text style={styles.actionErrorText}>{actionError}</Text> : null}
@@ -513,9 +479,6 @@ export default function AdminUserDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  mentorCategoryOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
-  mentorCategoryChoice: { borderWidth: 1, borderColor: '#BEBEBE', padding: 8 },
-  mentorCategoryChoiceActive: { backgroundColor: '#D4EDDA', borderColor: '#155724' },
   container: { flex: 1, backgroundColor: '#fff' },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   errorText: { fontSize: 14, fontFamily: 'Gramatika-Regular', color: '#E02D2D', textAlign: 'center', marginBottom: 16 },

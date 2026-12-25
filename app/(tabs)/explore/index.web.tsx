@@ -10,12 +10,17 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SiteFooter } from '@/components/web/site-footer';
 import { TutorSlotsModal } from '@/components/web/tutor-slots-modal';
 import { scrollSiteContentToTop, SiteShell, useIsMobileWeb } from '@/components/web/site-shell';
-import { MENTOR_CATEGORIES, MENTOR_CATEGORY_KEYS, type MentorCategory } from '@/constants/mentor-categories';
+import { TOPICS } from '@/constants/topics';
+import { useSiteSettings } from '@/hooks/use-site-settings';
 import { getPublicTutorList, type PublicTutor } from '@/lib/api/tutor';
 import { getCabinetAccess } from '@/lib/api/tutor-application';
 import { getUserProfile } from '@/lib/auth';
 
 const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
+
+// Последняя пилька рубрикатора — отдельно и прижата вправо (по логотипу в
+// шапке), как "Обсуждение" на /events (см. filterPillRight).
+const LAST_TOPIC_RIGHT_ALIGNED = 'Новые увлечения';
 
 /**
  * Высота фото у карточки — не унифицированный кроп и не реальная пропорция
@@ -113,7 +118,9 @@ export default function MentorsScreenWeb() {
   const [error, setError] = useState<string | null>(null);
   // Как на /events: клик подсвечивает пилюлю (активная — чёрная и жирная,
   // остальные — серые). Фильтрует по tutor.specialization (см. TOPICS).
-  const [category, setCategory] = useState<MentorCategory>('recommended');
+  const [category, setCategory] = useState<string | null>(null);
+  const { topics: adminTopics } = useSiteSettings();
+  const topicsList = adminTopics.length > 0 ? adminTopics : TOPICS;
   const [page, setPage] = useState(1);
   // Вариант Б (серый по умолчанию, красный только при наведении) — тот же
   // приём, что и у «Написать текст» на /journal (см. writeTextHovered там).
@@ -135,10 +142,10 @@ export default function MentorsScreenWeb() {
   }, []);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
-  useEffect(() => { setPage(1); setCategory('recommended'); }, [activeTag]);
+  useEffect(() => { setPage(1); setCategory(null); }, [activeTag]);
 
   const filteredTutors = tutors
-    .filter((t) => activeTag || (t.mentorCategory ?? 'recommended') === category)
+    .filter((t) => !category || t.specialization?.split(',').map((item) => item.trim()).includes(category))
     .filter((t) => !activeTag || t.tags?.includes(activeTag));
 
   // Пагинация — 4 строки контента на страницу. Колонок в строке разное
@@ -165,7 +172,7 @@ export default function MentorsScreenWeb() {
     router.push((access?.role ? '/register-tutor-step2?existing=1' : '/register-tutor') as any);
   }
 
-  function selectCategory(next: MentorCategory) {
+  function selectCategory(next: string | null) {
     setCategory(next);
     setPage(1);
   }
@@ -179,7 +186,7 @@ export default function MentorsScreenWeb() {
     <SiteShell>
       <ScrollView contentContainerStyle={[styles.scrollContent, isMobile && styles.scrollContentMobile]}>
       <View style={[styles.pageContent, isMobile && styles.pageContentMobile]}>
-        <Pressable onPress={() => selectCategory('recommended')}>
+        <Pressable onPress={() => selectCategory(null)}>
           <Text style={[styles.title, isMobile && styles.titleMobile]}>Наставники</Text>
         </Pressable>
 
@@ -189,23 +196,23 @@ export default function MentorsScreenWeb() {
           </Pressable>
         ) : null}
 
-        {isMobile && activeTag ? null : (
-          <View style={[styles.filtersRow, isMobile && styles.filtersRowMobile]}>
-            <View style={[styles.filtersGroup, isMobile && styles.filtersGroupMobile]}>
+        {isMobile ? null : (
+          <View style={styles.filtersRow}>
+            <View style={styles.filtersGroup}>
               {activeTag ? (
                 <Pressable onPress={clearTagFilter}>
                   <Text style={[styles.filterPillText, styles.filterPillTextActive]}>#{activeTag}</Text>
                 </Pressable>
-              ) : MENTOR_CATEGORY_KEYS.map((c) => {
+              ) : topicsList.filter((c) => c !== LAST_TOPIC_RIGHT_ALIGNED).map((c) => {
                 const active = c === category;
                 return (
-                  <Pressable key={c} accessibilityState={{ selected: active }} onPress={() => selectCategory(c)}>
-                    <Text style={[styles.filterPillText, isMobile && styles.filterPillMobile, active && styles.filterPillTextActive]}>{MENTOR_CATEGORIES[c]}</Text>
+                  <Pressable key={c} onPress={() => selectCategory(active ? null : c)}>
+                    <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>{c}</Text>
                   </Pressable>
                 );
               })}
             </View>
-            {!isMobile && showApplication ? <Pressable
+            {showApplication ? <Pressable
               style={styles.filterPillRight}
               disabled={isApplicationPending}
               onPress={apply}
@@ -294,13 +301,16 @@ const styles = StyleSheet.create({
   // marginTop:0 — отступ до заголовка на мобильном даёт только стрелка
   // "назад" в шапке (5px, см. site-header.tsx).
   titleMobile: { fontSize: 25, lineHeight: 28, marginBottom: 12, marginTop: 0 },
+  // Пильки — стиль и поведение как на /events: просто текст без рамки/фона,
+  // кликабельны, активная — чёрная и жирная, остальные — серые. Последняя
+  // ("Новые увлечения") — отдельно и прижата вправо по логотипу (см.
+  // filterPillRight на /events — то же значение marginRight).
+  // Активный фильтр по тегу (переход по клику на #хэштег на странице
+  // наставника, см. TagList/onTagPress) — чип с крестиком сбрасывает фильтр.
   activeTagChip: { alignSelf: 'flex-start', marginTop: 12, marginBottom: 32 },
   activeTagChipText: { fontFamily: 'Gramatika-Regular', fontSize: 16, color: '#687076' },
   filtersRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 80, marginTop: 68 },
   filtersGroup: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 46, rowGap: 12, flexShrink: 1 },
-  filtersRowMobile: { marginTop: 16, marginBottom: 20 },
-  filtersGroupMobile: { columnGap: 18 },
-  filterPillMobile: { fontSize: 16, lineHeight: 20 },
   filterPillRight: { marginLeft: 'auto', flexShrink: 0, paddingLeft: 24 },
   filterPillText: { fontFamily: 'Gramatika-Regular', fontSize: 30, lineHeight: 27, color: '#838383' },
   filterPillTextActive: { color: '#010101', fontFamily: 'Gramatika-Regular', fontWeight: 'normal' },
