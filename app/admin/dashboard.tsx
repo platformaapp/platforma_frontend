@@ -173,32 +173,6 @@ export default function AdminDashboard() {
     fetchApplications(1, false);
   }, [filter, fetchApplications]);
 
-  async function handleApprove(app: TutorApplication) {
-    const token = await getAdminToken();
-    if (!token) return;
-    setActioning(true);
-    setActionError('');
-    try {
-      const res = await fetch(`${endpoints.adminApplications}/${app.id}/approve`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setActionError(d?.message ?? `Ошибка (${res.status})`);
-        return;
-      }
-      // Optimistic update
-      setApplications((prev) =>
-        prev.map((a) => a.id === app.id ? { ...a, status: 'approved' } : a)
-      );
-    } catch {
-      setActionError('Не удалось выполнить действие');
-    } finally {
-      setActioning(false);
-    }
-  }
-
   function openReject(app: TutorApplication) {
     setRejectTarget(app);
     setRejectReason('');
@@ -282,7 +256,8 @@ export default function AdminDashboard() {
         <View style={styles.cardActions}>
           <Pressable
             style={[styles.actionBtn, styles.approveBtn]}
-            onPress={(e) => { e.stopPropagation?.(); handleApprove(item); }}
+            accessibilityLabel="Выбрать рубрику и одобрить"
+            onPress={(e) => { e.stopPropagation?.(); router.push(`/admin/user-detail?id=${item.user.id}` as any); }}
           >
             <Text style={styles.approveBtnText}>✓</Text>
           </Pressable>

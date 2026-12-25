@@ -1,3 +1,4 @@
+import { MENTOR_CATEGORIES, MENTOR_CATEGORY_KEYS, type MentorCategory } from '@/constants/mentor-categories';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
@@ -25,6 +26,7 @@ const PLACEHOLDER_AVATAR = require('@/assets/images/avatar.png');
 export default function MentorsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [category, setCategory] = useState<MentorCategory>('recommended');
   const [tutors, setTutors] = useState<PublicTutor[]>([]);
   const [myId, setMyId] = useState<string | null>(null);
   const [access, setAccess] = useState<Awaited<ReturnType<typeof getCabinetAccess>>>();
@@ -68,6 +70,7 @@ export default function MentorsScreen() {
     );
   }
 
+  const visibleTutors = tutors.filter(tutor => (tutor.mentorCategory ?? 'recommended') === category);
   const needsProfile = access?.application?.needsProfile === true;
   const isApplicationPending = access?.application?.status === 'pending' && !needsProfile;
   const canApply = needsProfile || !access?.role || (access?.role === 'student' && !isApplicationPending);
@@ -85,16 +88,23 @@ export default function MentorsScreen() {
         </Pressable>
       ) : null}
 
+      <View style={styles.categories}>
+        {MENTOR_CATEGORY_KEYS.map(key => (
+          <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === category }} onPress={() => setCategory(key)}>
+            <Text style={[styles.category, key === category && styles.categorySelected]}>{MENTOR_CATEGORIES[key]}</Text>
+          </Pressable>
+        ))}
+      </View>
       {error ? (
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
-      ) : tutors.length === 0 ? (
+      ) : visibleTutors.length === 0 ? (
         <View style={styles.centered}>
           <Text style={styles.emptyText}>Наставники не найдены</Text>
         </View>
       ) : (
-        tutors.map((tutor) => {
+        visibleTutors.map((tutor) => {
           const isOwn = tutor.id === myId;
           const bio = tutor.bio ?? '';
           const rate = Number(tutor.hourlyRate ?? tutor.hourly_rate ?? tutor.pricePerHour);
@@ -165,6 +175,9 @@ export default function MentorsScreen() {
 }
 
 const styles = StyleSheet.create({
+  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
+  category: { fontSize: 16, color: '#687076', fontFamily: 'Gramatika-Regular' },
+  categorySelected: { color: '#181818', textDecorationLine: 'underline' },
   container: { flex: 1, backgroundColor: '#fff' },
   content: { paddingHorizontal: 16, paddingBottom: 24 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },

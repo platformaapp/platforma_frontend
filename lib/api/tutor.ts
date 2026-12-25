@@ -1,3 +1,4 @@
+import type { MentorCategory } from '@/constants/mentor-categories';
 import { toApiSlot, toMoscowSlot } from '@/lib/slots-utils';
 import { requireProfile, confirmProfileChanges, normalizeSocialUrl } from '@/lib/api/profile-response';
 /**
@@ -42,7 +43,6 @@ export interface TutorProfile {
   groupMeetings?: string;
   socialUrl?: string | null;
   group_meetings?: string;
-  /** Рубрикатор — тема специализации (см. constants/topics.ts) */
   specialization?: string;
   role?: 'tutor';
   created_at?: string;
@@ -441,6 +441,7 @@ export async function getTutorPayouts(): Promise<Payout[]> {
 // ─── Публичные эндпоинты (для студентов) ────────────────────────────────────
 
 export interface PublicTutor {
+  mentorCategory?: MentorCategory;
   socialUrl?: string | null;
   mentorSlug?: string;
   id: string;
@@ -460,7 +461,6 @@ export interface PublicTutor {
   telegram_username?: string;
   /** Whether the mentor has been verified by admins */
   isVerified?: boolean;
-  /** Рубрикатор — тема специализации (см. constants/topics.ts) */
   specialization?: string;
   /** Хэштеги (без "#") — задаются в админке, показываются рядом с именем. */
   tags?: string[];
