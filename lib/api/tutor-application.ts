@@ -28,7 +28,7 @@ export async function submitTutorApplication(fields: {
   fullName?: string;
   socialUrl?: string;
   phone?: string; telegram?: string;
-  shortBio: string; bio: string; specialization: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;
+  shortBio: string; bio: string; specialization?: string; groupMeetings: string; hourlyRate: number; avatarUrl: string;
 }): Promise<TutorApplicationStatus> {
   const response = await authedFetch(`${API_BASE}/api/tutor/application`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...fields, socialUrl: normalizeSocialUrl(fields.socialUrl) }),

@@ -25,13 +25,17 @@ export default function RegisterTutorStep2ScreenWeb() {
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
   const [phone, setPhone] = useState('');
+  const [hasSavedPhone, setHasSavedPhone] = useState(false);
   const [telegram, setTelegram] = useState('');
   useEffect(() => {
     let active = true;
     void getUserProfile().then(profile => {
       if (!active) return;
       if (profile?.full_name) setFullName(value => value || profile.full_name!);
-      if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
+      if (typeof profile?.phone === 'string') {
+        setPhone(value => value || profile.phone!);
+        setHasSavedPhone(/^\+7\d{10}$/.test(profile.phone));
+      }
       if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
     }).catch(() => {});
     return () => { active = false; };
@@ -66,7 +70,6 @@ export default function RegisterTutorStep2ScreenWeb() {
       !/^[a-zA-Z0-9_]{1,100}$/.test(telegramHandle) && 'имя пользователя Telegram',
       !socialUrl.trim() && 'ссылку на соцсеть',
       !shortBio.trim() && 'короткое био',
-      !specialization?.trim() && 'специализацию',
       !about.trim() && 'рассказ о себе',
       !groupMeetings.trim() && 'ответ о групповых встречах',
       (!hourlyRate.trim() || !Number.isFinite(rateValue) || rateValue < 0) && 'стоимость часа',
@@ -83,7 +86,7 @@ export default function RegisterTutorStep2ScreenWeb() {
 
       await submitTutorApplication({
         fullName: normalizeFullName(fullName), phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl: avatarUrl!, shortBio: shortBio.trim(), bio: about.trim(),
-        specialization: specialization!.trim(), socialUrl: socialUrl.trim(),
+        specialization: specialization?.trim() || undefined, socialUrl: socialUrl.trim(),
         groupMeetings: groupMeetings.trim(), hourlyRate: rateValue,
       });
 
@@ -108,9 +111,9 @@ export default function RegisterTutorStep2ScreenWeb() {
           </View>
 
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-            <PlusField label="Фамилия, имя, отчество *" value={fullName} onChangeText={setFullName} maxLength={255} />
+            <PlusField label="Имя и фамилия *" value={fullName} onChangeText={setFullName} maxLength={255} />
             <PlusField
-              label="Короткое био"
+              label="Короткое био *"
               hint="(например, фотограф The Blueprint)"
               value={shortBio}
               onChangeText={(t) => t.length <= SHORT_BIO_LIMIT && setShortBio(t)}
@@ -118,28 +121,29 @@ export default function RegisterTutorStep2ScreenWeb() {
             />
 
             <PlusField
-              label="О себе в свободной форме"
+              label="О себе в свободной форме *"
+              hint="(расскажите, по каким вопросам к вам можно обратиться)"
               value={about}
               onChangeText={(t) => t.length <= ABOUT_LIMIT && setAbout(t)}
               multiline
             />
 
-            <PlusField label="Стоимость часа" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
+            <PlusField label="Стоимость часовой консультации *" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="numeric" />
             {rateValue > 0 ? <Text style={styles.hint}>Ваша ставка комиссии будет видна в кабинете наставника.</Text> : null}
 
-            <PlusField label="Телефон *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            <PlusField label="Telegram *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" />
+            {!hasSavedPhone ? <PlusField label="Телефон *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /> : null}
+            <PlusField label="Телеграм для связи *" value={telegram} onChangeText={setTelegram} autoCapitalize="none" />
             <PlusField label="Соцсети *" value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" maxLength={500} />
-            <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
-            <PlusField label="Собираете ли вы групповые встречи? Как часто?" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
+            <Text>Оставьте одну ссылку, по которой можно узнать о вас подробнее.</Text>
+            <PlusField label="Собираетесь ли проводить групповые встречи? *" value={groupMeetings} onChangeText={setGroupMeetings} multiline />
 
             <View style={styles.fieldWrap}>
-              <PlusField label="Специализация" value={specialization ?? ''} onChangeText={setSpecialization} maxLength={1000} placeholder="Например: кино, искусство" />
-              <Text style={styles.hint}>Специализации через запятую</Text>
+              <PlusField label="Ваши интересы" value={specialization ?? ''} onChangeText={setSpecialization} maxLength={1000} placeholder="Например, философия, фотография или путешествия" />
             </View>
 
             <View style={styles.fieldWrap}>
-              <Text style={styles.fieldLabel}>Фото *</Text>
+              <Text style={styles.fieldLabel}>Фотография *</Text>
+              <Text style={styles.hint}>Портретная вертикальная фотография, где чётко видно ваше лицо.</Text>
               {avatarUri ? (
                 <Pressable style={styles.uploadWithPhoto} accessibilityLabel="Загрузить фотографию" onPress={pickImage}>
                   <Image source={{ uri: avatarUri }} style={styles.avatar} />

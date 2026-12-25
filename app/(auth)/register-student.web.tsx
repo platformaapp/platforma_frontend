@@ -1,6 +1,7 @@
+import { REGISTRATION_PASSWORD_HINT, REGISTRATION_PASSWORD_PATTERN } from '@/lib/registration-password';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
-import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
+import { GMAIL_REGISTRATION_NOTICE } from '@/components/registration-email-notice';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -80,7 +81,7 @@ export default function RegisterStudentScreenWeb() {
     if (!isFullName(fullName)) newErrors.fullName = FULL_NAME_ERROR;
     if (!email.trim()) newErrors.email = 'Поле не заполнено!';
     else if (!email.includes('@')) newErrors.email = 'Неверный формат email';
-    if (password.length < 7) newErrors.password = 'Пароль слишком короткий!';
+    if (!REGISTRATION_PASSWORD_PATTERN.test(password)) newErrors.password = REGISTRATION_PASSWORD_HINT;
     if (!password2.trim()) newErrors.password2 = 'Поле не заполнено!';
     else if (password !== password2) newErrors.password2 = 'Пароли не совпадают!';
 
@@ -196,14 +197,14 @@ export default function RegisterStudentScreenWeb() {
         </View>
 
         <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-        <PlusField label="Фамилия, имя, отчество *" value={fullName} error={errors.fullName}
+        <PlusField label="Имя и фамилия *" value={fullName} error={errors.fullName}
           onChangeText={(t) => { setFullName(t); if (errors.fullName) setErrors((e) => ({ ...e, fullName: undefined })); }} />
 
-        <RegistrationEmailNotice />
-            <PlusField label="Почта" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
+            <PlusField label="Почта *" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
           onChangeText={(t) => { setEmail(t); if (errors.email) setErrors((e) => ({ ...e, email: undefined })); }} />
+            <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' }]}>{GMAIL_REGISTRATION_NOTICE}</Text>
 
-        <PlusField label="Телефон" value={phone} error={errors.phone} keyboardType="phone-pad"
+        <PlusField label="Телефон *" value={phone} error={errors.phone} keyboardType="phone-pad"
               onChangeText={(value) => { setPhone(value); setErrors((e) => ({ ...e, phone: undefined })); }} />
 
             <PlusField label="Телеграм" value={telegram} error={errors.telegram} autoCapitalize="none" placeholder="Телеграм без @"
@@ -224,13 +225,13 @@ export default function RegisterStudentScreenWeb() {
         </View>
         {avatarUploadError ? <Text style={styles.errorText}>{avatarUploadError}</Text> : null}
 
-        <PlusField label="Пароль" value={password} error={errors.password} secureTextEntry
+        <PlusField label="Пароль *" value={password} error={errors.password} secureTextEntry
           onChangeText={(t) => { setPassword(t); if (errors.password) setErrors((e) => ({ ...e, password: undefined })); }} />
 
-        <PlusField label="Еще раз пароль" value={password2} error={errors.password2} secureTextEntry
+        <PlusField label="Еще раз пароль *" value={password2} error={errors.password2} secureTextEntry
           onChangeText={(t) => { setPassword2(t); if (errors.password2) setErrors((e) => ({ ...e, password2: undefined })); }} />
 
-        <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' } ]}>Пароль должен быть не меньше 7 символов и состоять из букв, цифр и прикольных символов</Text>
+        <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' } ]}>{REGISTRATION_PASSWORD_HINT}</Text>
 
         {generalError ? <Text style={styles.errorText}>{generalError}</Text> : null}
         </ScrollView>

@@ -24,13 +24,17 @@ export default function RegisterTutorStep2Screen() {
   const [about, setAbout] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
   const [phone, setPhone] = useState('');
+  const [hasSavedPhone, setHasSavedPhone] = useState(false);
   const [telegram, setTelegram] = useState('');
   useEffect(() => {
     let active = true;
     void getUserProfile().then(profile => {
       if (!active) return;
       if (profile?.full_name) setFullName(value => value || profile.full_name!);
-      if (typeof profile?.phone === 'string') setPhone(value => value || profile.phone!);
+      if (typeof profile?.phone === 'string') {
+        setPhone(value => value || profile.phone!);
+        setHasSavedPhone(/^\+7\d{10}$/.test(profile.phone));
+      }
       if (typeof profile?.telegram === 'string') setTelegram(value => value || String(profile.telegram));
     }).catch(() => {});
     return () => { active = false; };
@@ -66,7 +70,7 @@ export default function RegisterTutorStep2Screen() {
   }
 
   async function onSubmit() {
-    if (!isFullName(fullName)) { Alert.alert('Проверьте ФИО', FULL_NAME_ERROR); return; }
+    if (!isFullName(fullName)) { Alert.alert('Проверьте имя и фамилию', FULL_NAME_ERROR); return; }
     if (!avatarUri) { Alert.alert('Фото обязательно', 'Загрузите фотографию'); return; }
     const phoneMatch = phone.replace(/\D/g, '').match(/^(?:[78])?(\d{10})$/);
     const telegramHandle = telegram.trim().replace(/^@/, '');
@@ -75,7 +79,6 @@ export default function RegisterTutorStep2Screen() {
       !/^[a-zA-Z0-9_]{1,100}$/.test(telegramHandle) && 'имя пользователя Telegram',
       !socialUrl.trim() && 'ссылку на соцсеть',
       !shortBio.trim() && 'короткое био',
-      !specialization?.trim() && 'специализацию',
       !about.trim() && 'рассказ о себе',
       !groupMeetings.trim() && 'ответ о групповых встречах',
       (!hourlyRate.trim() || !Number.isFinite(rateValue) || rateValue < 0) && 'стоимость часа',
@@ -88,7 +91,7 @@ export default function RegisterTutorStep2Screen() {
     setIsSubmitting(true);
     try {
       const avatarUrl = await uploadEventImage(avatarUri);
-      await submitTutorApplication({ fullName: normalizeFullName(fullName), phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim(), groupMeetings: groupMeetings.trim(), specialization: specialization.trim() });
+      await submitTutorApplication({ fullName: normalizeFullName(fullName), phone: '+7' + phoneMatch[1], telegram: telegramHandle, avatarUrl, shortBio: shortBio.trim(), bio: about.trim(), hourlyRate: rateValue, socialUrl: socialUrl.trim(), groupMeetings: groupMeetings.trim(), specialization: specialization.trim() || undefined });
       router.replace('/tutor-application-sent');
     } catch (e: any) {
       Alert.alert('Ошибка', e?.message ?? 'Неизвестная ошибка');
@@ -112,11 +115,11 @@ export default function RegisterTutorStep2Screen() {
             <View style={styles.stepBadge}><ThemedText>Шаг 2</ThemedText></View>
           </View>
 
-          <TextInput style={styles.input} placeholder="Фамилия, имя, отчество *" value={fullName} onChangeText={setFullName} maxLength={255} />
+          <TextInput style={styles.input} placeholder="Имя и фамилия *" value={fullName} onChangeText={setFullName} maxLength={255} />
 
           <View style={styles.inputWithCounter}>
             <TextInput
-              placeholder="Короткое био (например, фотограф в The Blueprint)"
+              placeholder="Короткое био * (например, фотограф The Blueprint)"
               placeholderTextColor="#888"
               style={[styles.input, styles.textArea]}
               value={shortBio}
@@ -137,7 +140,7 @@ export default function RegisterTutorStep2Screen() {
 
           <View style={styles.inputWithCounter}>
             <TextInput
-              placeholder="О себе в свободной форме"
+              placeholder="О себе в свободной форме * (расскажите, по каким вопросам к вам можно обратиться)"
               placeholderTextColor="#888"
               style={[styles.input, styles.textArea]}
               value={about}
@@ -163,12 +166,12 @@ export default function RegisterTutorStep2Screen() {
                 onPress={() => setIsEditingRate(true)}
               >
                 <ThemedText style={styles.rateDisplay}>
-                  Стоимость часа — {rateValue} Р
+                  Стоимость часовой консультации * — {rateValue} Р
                 </ThemedText>
               </Pressable>
             ) : (
               <TextInput
-                placeholder="Стоимость часа"
+                placeholder="Стоимость часовой консультации *"
                 placeholderTextColor="#888"
                 style={styles.rateInput}
                 value={hourlyRate}
@@ -189,25 +192,18 @@ export default function RegisterTutorStep2Screen() {
             ) : null}
           </View>
 
-          <Text>Телефон *</Text>
-          <TextInput style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <Text>Telegram *</Text>
+          {!hasSavedPhone ? <>
+            <Text>Телефон *</Text>
+            <TextInput style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          </> : null}
+          <Text>Телеграм для связи *</Text>
           <TextInput style={styles.input} value={telegram} onChangeText={setTelegram} autoCapitalize="none" />
           <Text>Соцсети *</Text>
           <TextInput style={styles.input} value={socialUrl} onChangeText={setSocialUrl} placeholder="https://" autoCapitalize="none" maxLength={500} />
-          <Text>Добавьте ссылку на вашу основную соцсеть, где можно узнать о вас как о наставнике.</Text>
+          <Text>Оставьте одну ссылку, по которой можно узнать о вас подробнее.</Text>
 
           <TextInput
-            placeholder="Специализация"
-            placeholderTextColor="#888"
-            style={styles.input}
-            value={specialization}
-            onChangeText={setSpecialization}
-            maxLength={1000}
-          />
-
-          <TextInput
-            placeholder="Собираетесь ли вы проводить групповые встречи? Как часто?"
+            placeholder="Собираетесь ли проводить групповые встречи? *"
             placeholderTextColor="#888"
             style={[styles.input, styles.textArea]}
             value={groupMeetings}
@@ -216,6 +212,16 @@ export default function RegisterTutorStep2Screen() {
             numberOfLines={3}
           />
 
+          <TextInput
+            placeholder="Ваши интересы (например, философия, фотография или путешествия)"
+            placeholderTextColor="#888"
+            style={styles.input}
+            value={specialization}
+            onChangeText={setSpecialization}
+            maxLength={1000}
+          />
+
+          <Text>Фотография * (портретная вертикальная фотография, где чётко видно ваше лицо)</Text>
           <Pressable style={[styles.upload, avatarUri && styles.uploadWithPhotoContainer]} onPress={pickImage}>
             {avatarUri ? (
               <View style={styles.uploadWithPhoto}>

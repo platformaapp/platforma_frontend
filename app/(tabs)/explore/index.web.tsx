@@ -165,7 +165,7 @@ export default function MentorsScreenWeb() {
   const pageTutors = filteredTutors.slice((page - 1) * pageSize, page * pageSize);
   const needsProfile = access?.application?.needsProfile === true;
   const isApplicationPending = access?.application?.status === 'pending' && !needsProfile;
-  const canApply = needsProfile || access?.role === null || (access?.role === 'student' && !isApplicationPending);
+  const canApply = needsProfile || !access?.role || (access?.role === 'student' && !isApplicationPending);
   const showApplication = isApplicationPending || canApply;
 
   function apply() {
@@ -224,6 +224,12 @@ export default function MentorsScreenWeb() {
           </View>
         )}
 
+        {isMobile && showApplication ? (
+          <Pressable style={[styles.becomeTutorButton, isApplicationPending && styles.applicationPending]} disabled={isApplicationPending} onPress={apply}>
+            <Text style={styles.becomeTutorButtonText}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
+          </Pressable>
+        ) : null}
+
         {loading ? (
           <View style={styles.centered}><ActivityIndicator size="large" color="#010101" /></View>
         ) : error ? (
@@ -276,11 +282,7 @@ export default function MentorsScreenWeb() {
           </>
         )}
 
-        {isMobile && showApplication ? (
-          <Pressable style={[styles.becomeTutorButton, isApplicationPending && styles.applicationPending]} disabled={isApplicationPending} onPress={apply}>
-            <Text style={styles.becomeTutorButtonText}>{isApplicationPending ? 'Заявка на рассмотрении' : 'Стать наставником'}</Text>
-          </Pressable>
-        ) : null}
+
       </View>
 
         <SiteFooter showPartners />

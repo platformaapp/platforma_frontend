@@ -200,6 +200,7 @@ export async function getArticles(params?: { page?: number; perPage?: number; ca
   const data = await (async () => {
     try {
       const res = await fetch(`${endpoints.articles}?${search.toString()}`, { signal: controller.signal });
+      if (res.status >= 500) throw new Error('Немного улучшаем платформу. Вернёмся к работе примерно через 5 минут ❤️');
       if (!res.ok) throw new Error(`Не удалось загрузить журнал (${res.status})`);
       return await res.json();
     } catch (error) {

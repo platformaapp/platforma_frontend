@@ -1,5 +1,6 @@
+import { REGISTRATION_PASSWORD_HINT, REGISTRATION_PASSWORD_PATTERN } from '@/lib/registration-password';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
-import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
+import { GMAIL_REGISTRATION_NOTICE } from '@/components/registration-email-notice';
 import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -31,12 +32,11 @@ export default function RegisterTutorScreenWeb() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [telegram, setTelegram] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ fullName?: string; email?: string; phone?: string; telegram?: string; password?: string; password2?: string }>({});
+  const [errors, setErrors] = useState<{ fullName?: string; email?: string; phone?: string; password?: string; password2?: string }>({});
   // canGoBack() может быть false (зашли по прямой ссылке/обновили страницу) —
   // тогда router.back() молча ничего не делает, и попап нечем закрыть.
   const handleClose = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/events' as any));
@@ -46,11 +46,10 @@ export default function RegisterTutorScreenWeb() {
     const phoneDigits = phone.replace(/\D/g, '');
     const phoneMatch = phoneDigits.match(/^(?:[78])?(\d{10})$/);
     if (!phoneMatch) newErrors.phone = phone.trim() ? 'Неверный формат телефона' : 'Укажите телефон';
-    if (!/^[a-zA-Z0-9_]{1,100}$/.test(telegram.trim().replace(/^@/, ''))) newErrors.telegram = 'Укажите Telegram';
     if (!isFullName(fullName)) newErrors.fullName = FULL_NAME_ERROR;
     if (!email.trim()) newErrors.email = 'Поле не заполнено!';
     else if (!email.includes('@')) newErrors.email = 'Неверный формат email';
-    if (password.length < 7) newErrors.password = 'Пароль слишком короткий!';
+    if (!REGISTRATION_PASSWORD_PATTERN.test(password)) newErrors.password = REGISTRATION_PASSWORD_HINT;
     if (!password2.trim()) newErrors.password2 = 'Поле не заполнено!';
     else if (password !== password2) newErrors.password2 = 'Пароли не совпадают!';
 
@@ -69,7 +68,6 @@ export default function RegisterTutorScreenWeb() {
         bio: '',
         phone: '+7' + phoneMatch[1],
       };
-      if (telegram.trim()) requestBody.telegram = telegram.trim().replace(/^@/, '');
 
       const res = await fetch(REGISTER_URL, {
         method: 'POST',
@@ -149,26 +147,24 @@ export default function RegisterTutorScreenWeb() {
           </View>
 
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-            <PlusField label="Фамилия, имя, отчество *" value={fullName} error={errors.fullName}
+            <PlusField label="Имя и фамилия *" value={fullName} error={errors.fullName}
               onChangeText={(t) => { setFullName(t); if (errors.fullName) setErrors((e) => ({ ...e, fullName: undefined })); }} />
 
-            <RegistrationEmailNotice />
-            <PlusField label="Почта" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
+                <PlusField label="Почта *" value={email} error={errors.email} autoCapitalize="none" keyboardType="email-address"
               onChangeText={(t) => { setEmail(t); if (errors.email) setErrors((e) => ({ ...e, email: undefined })); }} />
+            <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' }]}>{GMAIL_REGISTRATION_NOTICE}</Text>
 
-            <PlusField label="Телефон" value={phone} error={errors.phone} keyboardType="phone-pad"
+            <PlusField label="Телефон *" value={phone} error={errors.phone} keyboardType="phone-pad"
               onChangeText={(value) => { setPhone(value); setErrors((e) => ({ ...e, phone: undefined })); }} />
 
-            <PlusField label="Телеграм" value={telegram} error={errors.telegram} autoCapitalize="none" placeholder="Телеграм без @"
-              onChangeText={(t) => { setTelegram(t.replace(/^@/, '')); setErrors((e) => ({ ...e, telegram: undefined })); }} />
 
-            <PlusField label="Пароль" value={password} error={errors.password} secureTextEntry
+            <PlusField label="Пароль *" value={password} error={errors.password} secureTextEntry
               onChangeText={(t) => { setPassword(t); if (errors.password) setErrors((e) => ({ ...e, password: undefined })); }} />
 
-            <PlusField label="Еще раз пароль" value={password2} error={errors.password2} secureTextEntry
+            <PlusField label="Еще раз пароль *" value={password2} error={errors.password2} secureTextEntry
               onChangeText={(t) => { setPassword2(t); if (errors.password2) setErrors((e) => ({ ...e, password2: undefined })); }} />
 
-            <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' } ]}>Пароль должен быть не меньше 7 символов и состоять из букв, цифр и прикольных символов</Text>
+            <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' } ]}>{REGISTRATION_PASSWORD_HINT}</Text>
 
             <Pressable onPress={() => router.replace(withAuthRedirect('/login?role=tutor&showLogin=1', returnTo) as any)} style={{ marginTop: 16 }}>
               <Text style={{ fontFamily: 'Gramatika-Regular', fontSize: 14, color: '#E02D2D' }}>Уже есть аккаунт? Войти</Text>

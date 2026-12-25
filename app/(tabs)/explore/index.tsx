@@ -70,7 +70,7 @@ export default function MentorsScreen() {
 
   const needsProfile = access?.application?.needsProfile === true;
   const isApplicationPending = access?.application?.status === 'pending' && !needsProfile;
-  const canApply = needsProfile || access?.role === null || (access?.role === 'student' && !isApplicationPending);
+  const canApply = needsProfile || !access?.role || (access?.role === 'student' && !isApplicationPending);
 
   return (
     <ScrollView

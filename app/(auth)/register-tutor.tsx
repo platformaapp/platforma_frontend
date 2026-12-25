@@ -1,5 +1,6 @@
+import { REGISTRATION_PASSWORD_HINT, REGISTRATION_PASSWORD_PATTERN } from '@/lib/registration-password';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
-import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
+import { GMAIL_REGISTRATION_NOTICE } from '@/components/registration-email-notice';
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import React, { useMemo, useState } from 'react';
@@ -34,7 +35,6 @@ export default function RegisterTutorScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneRaw, setPhoneRaw] = useState('');
-  const [telegram, setTelegram] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [show1, setShow1] = useState(false);
@@ -44,7 +44,6 @@ export default function RegisterTutorScreen() {
     fullName?: string;
     email?: string;
     phone?: string;
-    telegram?: string;
     password?: string;
     password2?: string;
   }>({});
@@ -68,11 +67,8 @@ export default function RegisterTutorScreen() {
     } else if (!isValidPhoneRU(phoneRaw)) {
       newErrors.phone = 'Неверный формат телефона';
     }
-    if (!/^[a-zA-Z0-9_]{1,100}$/.test(telegram.trim().replace(/^@/, ''))) {
-      newErrors.telegram = 'Поле не заполнено!';
-    }
-    if (password.length < 7) {
-      newErrors.password = 'Пароль слишком короткий!';
+    if (!REGISTRATION_PASSWORD_PATTERN.test(password)) {
+      newErrors.password = REGISTRATION_PASSWORD_HINT;
     }
     if (!password2.trim()) {
       newErrors.password2 = 'Поле не заполнено!';
@@ -98,7 +94,6 @@ export default function RegisterTutorScreen() {
         phone: normalizePhoneRU(phoneRaw),
         avatarUrl: '',
         bio: '',
-        ...(telegram.trim() ? { telegram: telegram.trim().replace(/^@/, '') } : {}),
       };
       
       const res = await fetch(REGISTER_URL, {
@@ -223,7 +218,7 @@ export default function RegisterTutorScreen() {
 
       <View>
         <LabeledInput 
-          placeholder="Фамилия, имя, отчество *"
+          placeholder="Имя и фамилия *"
           value={fullName} 
           onChangeText={(text: string) => {
             setFullName(text);
@@ -239,9 +234,8 @@ export default function RegisterTutorScreen() {
       </View>
 
       <View>
-        <RegistrationEmailNotice />
         <LabeledInput 
-          placeholder="Почта" 
+          placeholder="Почта *"
           value={email} 
           onChangeText={(text: string) => {
             setEmail(text);
@@ -253,6 +247,7 @@ export default function RegisterTutorScreen() {
           keyboardType="email-address"
           error={errors.email}
         />
+        <ThemedText style={{ marginVertical: 8, fontSize: 14, lineHeight: 18, fontStyle: 'italic' }}>{GMAIL_REGISTRATION_NOTICE}</ThemedText>
         {errors.email && (
           <ThemedText style={styles.errorText}>{errors.email}</ThemedText>
         )}
@@ -260,7 +255,7 @@ export default function RegisterTutorScreen() {
 
       <View>
         <LabeledInput
-          placeholder="Телефон"
+          placeholder="Телефон *"
           value={phone}
           onChangeText={(text: string) => {
             const digits = text.replace(/\D/g, '');
@@ -277,25 +272,11 @@ export default function RegisterTutorScreen() {
         )}
       </View>
 
-      <View>
-        <LabeledInput
-          placeholder="Телеграм"
-          value={telegram}
-          onChangeText={(text: string) => {
-            setTelegram(text.replace(/^@/, ''));
-            if (errors.telegram) setErrors({ ...errors, telegram: undefined });
-          }}
-          autoCapitalize="none"
-          error={errors.telegram}
-        />
-        {errors.telegram && (
-          <ThemedText style={styles.errorText}>{errors.telegram}</ThemedText>
-        )}
-      </View>
+
 
       <View>
         <PasswordInput
-          placeholder="Пароль" 
+          placeholder="Пароль *"
           value={password} 
           onChangeText={(text: string) => {
             setPassword(text);
@@ -314,7 +295,7 @@ export default function RegisterTutorScreen() {
 
       <View>
         <PasswordInput 
-          placeholder="Еще раз пароль" 
+          placeholder="Еще раз пароль *"
           value={password2} 
           onChangeText={(text: string) => {
             setPassword2(text);
@@ -332,7 +313,7 @@ export default function RegisterTutorScreen() {
       </View>
 
       <ThemedText style={{ marginVertical: 8, fontSize: 14, lineHeight: 18, fontStyle: 'italic' }}>
-        Пароль должен быть не меньше 7 символов и состоять из букв, цифр и прикольных символов
+        {REGISTRATION_PASSWORD_HINT}
       </ThemedText>
 
       <Pressable style={[styles.btn, styles.btnPrimary, isSubmitting && { opacity: 0.6 }]} onPress={onSubmit} disabled={isSubmitting}>

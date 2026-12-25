@@ -1,5 +1,6 @@
+import { REGISTRATION_PASSWORD_HINT, REGISTRATION_PASSWORD_PATTERN } from '@/lib/registration-password';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from '@/lib/full-name';
-import { GMAIL_REGISTRATION_NOTICE, RegistrationEmailNotice } from '@/components/registration-email-notice';
+import { GMAIL_REGISTRATION_NOTICE } from '@/components/registration-email-notice';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
@@ -106,8 +107,8 @@ export default function RegisterStudentScreen() {
     } else if (!isValidPhoneRU(phoneRaw)) {
       newErrors.phone = 'Неверный формат телефона';
     }
-    if (password.length < 7) {
-      newErrors.password = 'Пароль слишком короткий!';
+    if (!REGISTRATION_PASSWORD_PATTERN.test(password)) {
+      newErrors.password = REGISTRATION_PASSWORD_HINT;
     }
     if (!password2.trim()) {
       newErrors.password2 = 'Поле не заполнено!';
@@ -280,7 +281,7 @@ export default function RegisterStudentScreen() {
 
       <View>
         <LabeledInput 
-          placeholder="Фамилия, имя, отчество *"
+          placeholder="Имя и фамилия *"
           value={fullName} 
           onChangeText={(text: string) => {
             setFullName(text);
@@ -296,9 +297,8 @@ export default function RegisterStudentScreen() {
       </View>
 
       <View>
-        <RegistrationEmailNotice />
         <LabeledInput 
-          placeholder="Почта" 
+          placeholder="Почта *"
           value={email} 
           onChangeText={(text: string) => {
             setEmail(text);
@@ -310,6 +310,7 @@ export default function RegisterStudentScreen() {
           keyboardType="email-address"
           error={errors.email}
         />
+        <ThemedText style={{ marginVertical: 8, fontSize: 14, lineHeight: 18, fontStyle: 'italic' }}>{GMAIL_REGISTRATION_NOTICE}</ThemedText>
         {errors.email && (
           <ThemedText style={styles.errorText}>{errors.email}</ThemedText>
         )}
@@ -317,7 +318,7 @@ export default function RegisterStudentScreen() {
 
       <View>
         <LabeledInput
-          placeholder="Телефон"
+          placeholder="Телефон *"
           value={phone}
           onChangeText={(text: string) => {
             const digits = text.replace(/\D/g, '');
@@ -361,7 +362,7 @@ export default function RegisterStudentScreen() {
 
       <View>
         <PasswordInput
-          placeholder="Пароль"
+          placeholder="Пароль *"
           value={password} 
           onChangeText={(text: string) => {
             setPassword(text);
@@ -380,7 +381,7 @@ export default function RegisterStudentScreen() {
 
       <View>
         <PasswordInput 
-          placeholder="Еще раз пароль" 
+          placeholder="Еще раз пароль *"
           value={password2} 
           onChangeText={(text: string) => {
             setPassword2(text);
