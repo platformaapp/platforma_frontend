@@ -35,6 +35,7 @@ export default function RegisterTutorScreenWeb() {
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [existingRole, setExistingRole] = useState<'tutor' | 'student' | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ fullName?: string; email?: string; phone?: string; password?: string; password2?: string }>({});
   // canGoBack() может быть false (зашли по прямой ссылке/обновили страницу) —
@@ -56,6 +57,7 @@ export default function RegisterTutorScreenWeb() {
     if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
     setErrors(newErrors);
     setGeneralError(null);
+    setExistingRole(null);
     if (Object.keys(newErrors).length > 0 || !phoneMatch) return;
 
     setIsSubmitting(true);
@@ -80,15 +82,11 @@ export default function RegisterTutorScreenWeb() {
       if (!res.ok) {
         if (res.status === 409) {
           const errorMessage = data?.message || data?.error || '';
-          const lowerMessage = errorMessage.toLowerCase();
-          const translated = translateAuthError(errorMessage);
-          if (lowerMessage.includes('already registered') || lowerMessage.includes('уже зарегистрирован')) {
-            setGeneralError(translated);
-          } else if (lowerMessage.includes('email') || lowerMessage.includes('почта')) {
-            setErrors((e) => ({ ...e, email: translated }));
-          } else {
-            setGeneralError(translated || 'Пользователь с такими данными уже существует');
-          }
+          const translated = translateAuthError(typeof errorMessage === 'string' ? errorMessage : '');
+          const lowerMessage = String(errorMessage).toLowerCase();
+          setExistingRole(lowerMessage.includes('role: tutor') ? 'tutor' :
+            lowerMessage.includes('role: student') ? 'student' : 'tutor');
+          setGeneralError(translated || 'Аккаунт с такими данными уже существует.');
           setIsSubmitting(false);
           return;
         }
@@ -171,6 +169,13 @@ export default function RegisterTutorScreenWeb() {
             </Pressable>
 
             {generalError ? <Text style={styles.errorText}>{generalError}</Text> : null}
+          {existingRole ? (
+            <Pressable accessibilityRole="link" onPress={() => router.replace(withAuthRedirect(
+              `/login?showLogin=1&role=${existingRole}`, returnTo,
+            ) as any)}>
+              <Text style={styles.nextLink}>Войти в существующий аккаунт</Text>
+            </Pressable>
+          ) : null}
           </ScrollView>
 
           <View style={styles.footerRow}>

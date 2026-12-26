@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { PlusField } from '@/components/web/plus-field';
 import { SiteShell } from '@/components/web/site-shell';
 import { endpoints } from '@/constants/env';
+import { getTutorApplication } from '@/lib/api/tutor-application';
 import { getStudentProfile } from '@/lib/api/student';
 import {
   extractRefreshTokenFromResponse,
@@ -106,6 +107,14 @@ export default function LoginScreenWeb() {
         }
       }
       const redirectTo = safeAuthRedirect(typeof redirectParam === 'string' ? redirectParam : undefined);
+      if (token && role === 'tutor') {
+        const application = await getTutorApplication().catch(() => undefined);
+        if (application?.needsProfile && application.status !== 'approved') {
+          const destination = redirectTo === '/register-tutor-step2' ? undefined : redirectTo;
+          router.replace(withAuthRedirect('/register-tutor-step2', destination) as any);
+          return;
+        }
+      }
       router.replace((redirectTo ?? (user?.id ? `/(tabs)/profile/${user.id}` : '/(tabs)/events')) as any);
     } catch (e: any) {
       const message = e?.message ?? 'Неизвестная ошибка';

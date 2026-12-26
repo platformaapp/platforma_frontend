@@ -88,7 +88,7 @@ function LogoGrid({ logos }: { logos: { name: string; logo: number | string; url
 /**
  * Футер веб-версии: блоки партнёров/друзей — только там, где это явно
  * запрошено (showPartners), и только на десктопе (на мобильном партнёров не
- * показываем нигде вообще). Копирайт ("©2026, p(34)") и ссылка "Официальные
+ * показываем нигде вообще). Ссылка «О проекте и контакты» и ссылка "Официальные
  * документы" — нижняя строка футера, тоже только на десктопе (на мобильном
  * документы по-прежнему доступны напрямую с /about — "Правовая информация").
  */
@@ -154,7 +154,7 @@ export function SiteFooter({ showPartners = false }: { showPartners?: boolean })
           {/* По клику — на "О нас" (та же страница, куда ведёт лого p(34)
               в шапке, см. site-header.tsx). */}
           <Pressable {...({ href: '/about-us' } as any)}>
-            <Text style={styles.copyright}>©2026, p(34)</Text>
+            <Text style={styles.copyright}>О проекте и контакты</Text>
           </Pressable>
           <Pressable onPress={() => setOpenDoc('offer')}>
             <Text style={styles.docsLink}>Официальные документы</Text>

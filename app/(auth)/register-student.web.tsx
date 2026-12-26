@@ -4,7 +4,7 @@ import { safeAuthRedirect, withAuthRedirect } from '@/lib/creator-entry';
 import { GMAIL_REGISTRATION_NOTICE } from '@/components/registration-email-notice';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PlusField } from '@/components/web/plus-field';
 import { SiteShell } from '@/components/web/site-shell';
@@ -44,6 +44,7 @@ export default function RegisterStudentScreenWeb() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registration, setRegistration] = useState<any>(null);
   const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+  const [existingRole, setExistingRole] = useState<'tutor' | 'student' | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ fullName?: string; email?: string; phone?: string; telegram?: string; password?: string; password2?: string }>({});
   // canGoBack() может быть false (зашли по прямой ссылке/обновили страницу) —
@@ -88,6 +89,7 @@ export default function RegisterStudentScreenWeb() {
     if (/@(?:gmail|googlemail)\.com$/i.test(email.trim())) newErrors.email = GMAIL_REGISTRATION_NOTICE;
     setErrors(newErrors);
     setGeneralError(null);
+    setExistingRole(null);
     if (Object.keys(newErrors).length > 0 || !phoneMatch) return;
 
     if (!avatarUri) { setAvatarUploadError('Загрузите фотографию — это обязательное поле'); return; }
@@ -114,18 +116,11 @@ export default function RegisterStudentScreenWeb() {
       if (!res.ok) {
         if (res.status === 409) {
           const errorMessage = data?.message || data?.error || '';
-          const lowerMessage = errorMessage.toLowerCase();
-          const translated = translateAuthError(errorMessage);
-          if (lowerMessage.includes('already registered') || lowerMessage.includes('уже зарегистрирован')) {
-            Alert.alert('Аккаунт уже существует', translated, [
-              { text: 'Войти', onPress: () => router.replace(withAuthRedirect('/login?showLogin=1', returnTo) as any) },
-              { text: 'Отмена', style: 'cancel' },
-            ]);
-          } else if (lowerMessage.includes('email') || lowerMessage.includes('почта')) {
-            setErrors((e) => ({ ...e, email: translated }));
-          } else {
-            setGeneralError(translated || 'Пользователь с такими данными уже существует');
-          }
+          const translated = translateAuthError(typeof errorMessage === 'string' ? errorMessage : '');
+          const lowerMessage = String(errorMessage).toLowerCase();
+          setExistingRole(lowerMessage.includes('role: tutor') ? 'tutor' :
+            lowerMessage.includes('role: student') ? 'student' : 'student');
+          setGeneralError(translated || 'Аккаунт с такими данными уже существует.');
           setIsSubmitting(false);
           return;
         }
@@ -234,6 +229,13 @@ export default function RegisterStudentScreenWeb() {
         <Text style={[styles.hint, { fontSize: 14, lineHeight: 18, fontStyle: 'italic' } ]}>{REGISTRATION_PASSWORD_HINT}</Text>
 
         {generalError ? <Text style={styles.errorText}>{generalError}</Text> : null}
+          {existingRole ? (
+            <Pressable accessibilityRole="link" onPress={() => router.replace(withAuthRedirect(
+              `/login?showLogin=1&role=${existingRole}`, returnTo,
+            ) as any)}>
+              <Text style={styles.nextLink}>Войти в существующий аккаунт</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
 
         <View style={styles.footerRow}>
